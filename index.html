@@ -902,7 +902,7 @@ async function start(){
   S.user=session.user;
   const {data:me,error}=await sb.from('usuarios').select('*').eq('email',S.user.email.toLowerCase()).maybeSingle();
   if(error||!me){ $('login').classList.remove('hidden'); $('lmsg').innerHTML='<div class="msg err">Seu usuário não está ativo na Carteira Viva. Fale com a gestão.</div>'; await sb.auth.signOut(); return; }
-  S.me=me; if(me._virtual||me.admin) S.dono=me; S.estrategia=me.papel==='estrategia'; S.gestao=me.papel==='gestao'||S.estrategia; S.validaPlr=!!me.valida_plr; S.soPlr=me.papel==='plr'; if(S.soPlr) S.tab='plr';
+  S.me=me; S.dono=(me._virtual||me.admin)?me:null; S.estrategia=me.papel==='estrategia'; S.gestao=me.papel==='gestao'||S.estrategia; S.validaPlr=!!me.valida_plr; S.soPlr=me.papel==='plr'; if(S.soPlr) S.tab='plr';
   if(S.user.user_metadata?.trocar_senha) S.trocarSenha=true;
   $('login').classList.add('hidden'); $('appRoot').classList.remove('hidden');
   $('whoLine').innerHTML=esc((S.estrategia?'Estratégia · ':S.gestao?'Gestão · ':'')+me.nome+' · '+(me.email||''))+' · <button class="link" style="color:#BFE0F5" onclick="openTrocaSenha(false)">Trocar senha</button>';
@@ -2784,6 +2784,7 @@ function exportRepetidas(){
 function viewGerencial(){
   const a1=acaoDe(1), a2=acaoDe(2), a3=acaoDe(3), a4=acaoDe(4), a5=acaoDe(5), a6=acaoDe(6), a7=acaoDe(7);
   const B=[[1,'Ação 1 · Recuperação + TOP 100',a1,'saldo vencido'],[2,'Ação de Cobrança',a2,'em aberto'],[3,'Lacuna de Vencimento',a3,'em faturas'],[4,'Projeção de Leitura',a4,'de Δ projetado'],[5,'Antecipação de Vencimento',a5,'faturados'],[6,'Base de Cobrança',a6,'em débito'],[7,'Atuação Saldo',a7,'saldo vencido']].filter(b=>b[0]<4||b[2].length);
+  B.splice(0,B.length,...[[2,'Ação de Cobrança',a2,'em aberto'],[3,'Lacuna de Vencimento',a3,'em faturas'],[5,'Antecipação de Vencimento',a5,'faturados']].filter(b=>ACOES_IDS.includes(b[0])));
   const cardBase=([id,nome,rows,lbl])=>{ const R=resumoBase(rows), p=R.n?R.at/R.n:0;
     const extra = id===2 ? [...new Set(rows.map(r=>(r.base_origem||'').trim()).filter(Boolean))].map(b=>{ const x=rows.filter(r=>(r.base_origem||'').trim()===b); return `${esc(b)}: ${x.length}`; }).join(' · ')
                : id===3 ? `${int(rows.filter(r=>r.fatura_antecipada==='Sim').length)} faturas antecipadas · ${money(rows.filter(r=>r.fatura_antecipada==='Sim').reduce((s,r)=>s+(+r.valor||0),0))}`
@@ -2800,15 +2801,15 @@ function viewGerencial(){
       ${barra(R.at,R.n||1,semaforo(p))}
       <div style="margin-top:14px">${id===7?barrasStatus(rows.map(r=>({st7:st7(r)})),'st7'):barrasStatus(rows,id===1?'status':'status_atuacao')}</div></div>`; };
   const execs=[...new Set([...a1,...a2,...a3,...a4,...a5,...a6,...a7].map(r=>r.executivo).filter(x=>x&&!['Carteira Público','Judicial'].includes(x)))].sort((a,b)=>a.localeCompare(b,'pt'));
-  const linha=x=>{ const r=[1,2,3,4,5,6,7].map(id=>resumoBase(S.acao.filter(a=>a.acao_id===id&&a.executivo===x))); const sem=r.reduce((s,y)=>s+y.sem,0), n=r.reduce((s,y)=>s+y.n,0); return {x,r,sem,n}; };
+  const linha=x=>{ const r=ACOES_IDS.map(id=>resumoBase(S.acao.filter(a=>a.acao_id===id&&a.executivo===x))); const sem=r.reduce((s,y)=>s+y.sem,0), n=r.reduce((s,y)=>s+y.n,0); return {x,r,sem,n}; };
   const L=execs.map(linha).sort((a,b)=>b.sem-a.sem);
   const cel=R=>R.n?`<td class="r">${int(R.n)}</td><td style="min-width:110px"><b style="color:${semaforo(R.at/R.n)}">${pct(R.at/R.n,0)}</b>${barra(R.at,R.n,semaforo(R.at/R.n))}</td>`:'<td class="r mat">—</td><td></td>';
   return `<div class="sec-h"><div><h2>Visão Gerencial</h2><p>Dashboard das bases de atuação e da carteira${execFoco()?` · ${esc(execFoco())}`:' · time todo'}</p></div></div>
   ${repetidasHTML(B)}
   <div class="${B.length%2===0?'grid2':'grid3'}" style="margin-top:18px;gap:18px">${B.map(cardBase).join('')}</div>
   <div class="card"><h2>Por executivo</h2><p class="sub">Ordenado por quem tem mais matrículas sem atuação · clique no nome para ver a visão do executivo</p>
-    <div class="scroll" style="margin-top:12px"><table><thead><tr><th rowspan="2">Executivo</th><th colspan="2" style="text-align:center">Ação 1</th><th colspan="2" style="text-align:center">Cobrança</th><th colspan="2" style="text-align:center">Lacuna</th><th colspan="2" style="text-align:center">Projeção</th><th colspan="2" style="text-align:center">Antecipação</th><th colspan="2" style="text-align:center">Base Cobr.</th><th colspan="2" style="text-align:center">Saldo</th><th class="r" rowspan="2">Sem atuação</th></tr>
-      <tr><th class="r">Mat.</th><th>% atuada</th><th class="r">Mat.</th><th>% atuada</th><th class="r">Mat.</th><th>% atuada</th><th class="r">Mat.</th><th>% atuada</th><th class="r">Mat.</th><th>% atuada</th><th class="r">Mat.</th><th>% atuada</th><th class="r">Mat.</th><th>% atuada</th></tr></thead><tbody>
+    <div class="scroll" style="margin-top:12px"><table><thead><tr><th rowspan="2">Executivo</th>${ACOES_IDS.map(id=>`<th colspan="2" style="text-align:center">${({2:'Cobrança',3:'Lacuna',5:'Antecipação'})[id]||NOME_ACAO[id]}</th>`).join('')}</tr>
+      <tr>${ACOES_IDS.map(()=>'<th class="r">Mat.</th><th>% atuada</th>').join('')}</tr></thead><tbody>
       ${L.map(({x,r,sem})=>`<tr><td><button class="link pessoa" onclick="setVer('${esc(x)}')">${av(x,28)}<span>${esc(x)}</span></button></td>${r.map(cel).join('')}<td class="r"><b style="color:${sem?'var(--rose)':'var(--leaf)'}">${int(sem)}</b></td></tr>`).join('')}
     </tbody></table></div></div>
   <div id="gerCart"><div class="card"><div class="loading"><div class="spin"></div>Lendo a carteira…</div></div></div>`;
@@ -4657,7 +4658,7 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
    ===================================================================== */
 S.gtab='cargas';
 function viewGestao(){
-  const t=[['cargas','Cargas de bases'],['listas','Listas de atuação'],['usuarios','Usuários e acessos']]; if(S.dono) t.push(['migracao','Migração']); if(S.gtab==='ferias'||(S.gtab==='migracao'&&!S.dono)) S.gtab='cargas';
+  const t=[['cargas','Cargas de bases'],['listas','Listas de atuação'],['usuarios','Usuários e acessos']]; if(S.dono) t.push(['migracao','Migração']); if(S.estrategia&&!S.dono){ t.splice(0,t.length,['cargas','Cargas de bases']); S.gtab='cargas'; } if(S.gtab==='ferias'||(S.gtab==='migracao'&&!S.dono)) S.gtab='cargas';
   return `<div class="sec-h"><div><h2>Gestão</h2><p>Bases mensais, listas e acessos da equipe</p></div></div>
   <div class="subtabs">${t.map(([k,l])=>`<button class="${S.gtab===k?'on':''}" onclick="S.gtab='${k}';render()">${l}</button>`).join('')}</div>
   ${S.gtab==='cargas'?cargasHTML():S.gtab==='migracao'?migracaoHTML():S.gtab==='listas'?listasHTML():usuariosHTML()}`;
@@ -6094,7 +6095,7 @@ const EST_VIEWS = { dia:[viewEstDia, afterEstDia], ref:[viewEstRef, () => {}], c
 function viewEstGestao(){ const s = S.est.sub; return `<div class="chips" style="margin-top:6px">${EST_SUBS.map(([k, l]) => `<button class="chip ${s === k ? 'on' : ''}" onclick="S.est.sub='${k}';render()">${l}</button>`).join('')}</div>` + EST_VIEWS[s][0](); }
 function afterEstGestao(){ EST_VIEWS[S.est.sub][1](); }
 function estTabs(){
-  return [['est_dia','Acompanhamento diário'],['est_ref','Referência x Vencimento'],['est_curva','Curva & Inadimplência'],['est_rec','Recuperação'],['est_q','Meus quadros'],['est_imp','Importar bases'],
+  return [['est_dia','Acompanhamento diário'],['est_ref','Referência x Vencimento'],['est_curva','Curva & Inadimplência'],['est_rec','Recuperação'],['est_q','Meus quadros'],['est_imp','Importar bases'],['gestao','Cargas de bases'],
     ['gerencial','Visão Gerencial'],['sla','SLAs'],['ctl','Controle de atuação'],['agequipe','Agenda da equipe'],['carteira','Carteira']];
 }
 function trocarPerfil(p){ S.estrategia = p === 'estrategia'; S.tab = tabsDef()[0][0]; history.replaceState(null, '', '#' + S.tab); render(); }
@@ -6160,7 +6161,7 @@ function renderHero(){
 
 /* sem CEDOC, Férias e PLR (dez/2026) */
 const _tabsBase = tabsDef;
-tabsDef = function(){ return _tabsBase().filter(x => x[0] !== 'cedoc' && x[0] !== 'plr').map(x => x[0] === 'aprov' ? ['aprov', 'Aprovações', doAtu(S.recup || []).filter(r => r.status === 'Pendente').length] : x); };
+tabsDef = function(){ return _tabsBase().filter(x => !['cedoc','plr','cadpes'].includes(x[0])).map(x => x[0] === 'aprov' ? ['aprov', 'Aprovações', doAtu(S.recup || []).filter(r => r.status === 'Pendente').length] : x); };
 
 /* ---------- migração (só a dona) ---------- */
 S.mig = {};
