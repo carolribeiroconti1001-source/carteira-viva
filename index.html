@@ -760,7 +760,8 @@ const IND = {
 /* =====================================================================
    ESTADO E UTILITÁRIOS
    ===================================================================== */
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+try { Object.keys(localStorage).filter(k => /^sb-.*-auth-token$/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (_) {}
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth:{ persistSession:false, autoRefreshToken:true, detectSessionInUrl:true } });
 const S = {
   user:null, me:null, gestao:false, validaPlr:false, ver:'', tab:'acao',
   acao:[], recup:[], just:[], plr:[], consumo:[], usuarios:[], cargas:[], carteiraBase:null,
@@ -1007,7 +1008,7 @@ function render(){
   destroyCharts();
   S.matsPlano=new Set(S.acao.filter(a=>S.gestao||!(S.acoes||[]).some(x=>x.id===a.acao_id&&x.ativa===false)).map(a=>a.matricula));
   if(!tabsDef().some(t=>t[0]===S.tab)) S.tab=tabsDef()[0][0];
-  $('viewAs').innerHTML = S.gestao ? `Ver como: <select onchange="setVer(this.value)" title="Ver como">
+  $('viewAs').innerHTML = S.gestao ? `Filtrar executivo: <select onchange="setVer(this.value)" title="Filtrar as telas por um executivo">
       <option value="">Visão geral · todos</option>${execList().map(e=>`<option ${S.ver===e?'selected':''}>${esc(e)}</option>`).join('')}</select>` : '';
   $('nav').innerHTML = tabsDef().map(([k,l,b])=>`<button class="${S.tab===k?'on':''}" onclick="go('${k}')">${ico(k)}${l}${b?`<span class="badge">${b}</span>`:''}</button>`).join('')
     + `${S.soPlr?'':`<button class="lupa-btn" onclick="lupaAbrir()" title="Consultar qualquer matrícula em todas as bases">${ico('lupa')}Consultar matrícula</button>`}<button class="sair" onclick="logout()">${ico('sair')}Sair</button>`;
@@ -4658,7 +4659,7 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
    ===================================================================== */
 S.gtab='cargas';
 function viewGestao(){
-  const t=[['cargas','Cargas de bases'],['listas','Listas de atuação'],['usuarios','Usuários e acessos']]; if(S.dono) t.push(['migracao','Migração']); if(S.estrategia&&!S.dono){ t.splice(0,t.length,['cargas','Cargas de bases']); S.gtab='cargas'; } if(S.gtab==='ferias'||(S.gtab==='migracao'&&!S.dono)) S.gtab='cargas';
+  const t=[['cargas','Cargas de bases'],['listas','Listas de atuação'],['usuarios','Usuários e acessos']]; if(S.dono) t.push(['migracao','Migração']); if(S.gtab==='ferias'||(S.gtab==='migracao'&&!S.dono)) S.gtab='cargas';
   return `<div class="sec-h"><div><h2>Gestão</h2><p>Bases mensais, listas e acessos da equipe</p></div></div>
   <div class="subtabs">${t.map(([k,l])=>`<button class="${S.gtab===k?'on':''}" onclick="S.gtab='${k}';render()">${l}</button>`).join('')}</div>
   ${S.gtab==='cargas'?cargasHTML():S.gtab==='migracao'?migracaoHTML():S.gtab==='listas'?listasHTML():usuariosHTML()}`;
@@ -6095,8 +6096,10 @@ const EST_VIEWS = { dia:[viewEstDia, afterEstDia], ref:[viewEstRef, () => {}], c
 function viewEstGestao(){ const s = S.est.sub; return `<div class="chips" style="margin-top:6px">${EST_SUBS.map(([k, l]) => `<button class="chip ${s === k ? 'on' : ''}" onclick="S.est.sub='${k}';render()">${l}</button>`).join('')}</div>` + EST_VIEWS[s][0](); }
 function afterEstGestao(){ EST_VIEWS[S.est.sub][1](); }
 function estTabs(){
-  return [['est_dia','Acompanhamento diário'],['est_ref','Referência x Vencimento'],['est_curva','Curva & Inadimplência'],['est_rec','Recuperação'],['est_q','Meus quadros'],['est_imp','Importar bases'],['gestao','Cargas de bases'],
-    ['gerencial','Visão Gerencial'],['sla','SLAs'],['ctl','Controle de atuação'],['agequipe','Agenda da equipe'],['carteira','Carteira']];
+  const est = [['est_dia','Acompanhamento diário'],['est_ref','Referência x Vencimento'],['est_curva','Curva & Inadimplência'],['est_rec','Recuperação'],['est_q','Meus quadros'],['est_imp','Importar bases']];
+  // Estratégia também tem a gestão completa (toda a equipe, sem filtro de time)
+  S.estrategia = false; let g = []; try { g = tabsDef(); } finally { S.estrategia = true; }
+  return est.concat(g.filter(x => !['est'].includes(x[0])));
 }
 function trocarPerfil(p){ S.estrategia = p === 'estrategia'; S.tab = tabsDef()[0][0]; history.replaceState(null, '', '#' + S.tab); render(); }
 
@@ -6226,7 +6229,7 @@ function seletorDono(){
   return `Entrar como: <select onchange="entrarComo(this.value)" title="Ver o sistema como esta pessoa"><option value="gestao" ${atual === 'gestao' ? 'selected' : ''}>Eu · Gestão (tudo)</option><option value="estrategia" ${atual === 'estrategia' ? 'selected' : ''}>Eu · Estratégia</option>
     ${grp('Gestão', U.filter(u => u.papel === 'gestao'))}${grp('Estratégia', U.filter(u => u.papel === 'estrategia'))}${grp('Executivos · Comercial', U.filter(u => u.papel === 'executivo' && u.time === 'Comercial'))}${grp('Executivos · Residencial', U.filter(u => u.papel === 'executivo' && u.time !== 'Comercial'))}</select>`;
 }
-function donoBar(){ const va = $('viewAs'); if (!va) return; const resto = va.innerHTML;
+function donoBar(){ if (window.CV_PAGES) return; const va = $('viewAs'); if (!va) return; const resto = va.innerHTML;
   va.innerHTML = (S.me && S.me._como ? `<div style="background:#17E3CB;color:#111799;border-radius:8px;padding:6px 8px;font-weight:700;margin-bottom:6px">👀 Vendo como ${esc(S.me.nome)}</div>` : '') + seletorDono() + (resto ? '<br>' + resto : ''); }
 
 /* ---------- 1º acesso: a pessoa escolhe o próprio nome (fica vinculado à conta Claude dela) ---------- */
