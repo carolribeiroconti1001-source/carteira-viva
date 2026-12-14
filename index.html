@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Carteira Viva · Grandes Clientes</title>
+<title>Carteira · Grandes Clientes</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -671,7 +671,7 @@ body.tema-natal .crm-nav .logo{ box-shadow:0 0 0 3px rgba(255,216,74,.55); }
 <div id="login" class="login hidden">
   <div class="login-card">
     <div class="eyebrow"><span class="dot"></span>Águas do Rio · Grandes Clientes</div>
-    <h1>Carteira Viva</h1>
+    <h1>Carteira</h1>
     <p class="sub" id="lsub">Entre com seu e-mail e senha de acesso.</p>
     <div id="lmsg"></div>
     <form id="lform" onsubmit="return doLogin(event)">
@@ -692,12 +692,12 @@ body.tema-natal .crm-nav .logo{ box-shadow:0 0 0 3px rgba(255,216,74,.55); }
 <!-- APP -->
 <div id="appRoot" class="hidden shell">
   <aside class="crm-nav">
-    <div class="brand"><div class="logo">GC</div><div><b>Carteira Viva</b><span>CRM Grandes Clientes · Águas do Rio</span></div></div>
+    <div class="brand"><div class="logo">GC</div><div><b>Carteira</b><span>CRM Grandes Clientes · Águas do Rio</span></div></div>
     <div class="perfil" id="perfilLbl"></div>
     <nav class="role-switch" id="nav"></nav>
     <div class="navfoot"><span id="whoLine"></span><span id="viewAs"></span></div>
   </aside>
-  <div class="crm-main"><div class="hero-wrap festa"><div class="eyebrow"><span class="dot"></span>Águas do Rio · Grandes Clientes · Carteira Viva</div></div><div class="crm-hdr" id="hero"></div><main class="app" id="main"></main></div>
+  <div class="crm-main"><div class="hero-wrap festa"><div class="eyebrow"><span class="dot"></span>Águas do Rio · Grandes Clientes · Carteira</div></div><div class="crm-hdr" id="hero"></div><main class="app" id="main"></main></div>
 </div>
 <div id="boot" class="loading" style="min-height:100vh"><div class="spin"></div>Carregando…</div>
 <div id="modalRoot"></div>
@@ -902,7 +902,7 @@ async function start(){
   if(!session){ $('login').classList.remove('hidden'); $('appRoot').classList.add('hidden'); cvPickerLogin(); return; }
   S.user=session.user;
   const {data:me,error}=await sb.from('usuarios').select('*').eq('email',S.user.email.toLowerCase()).maybeSingle();
-  if(error||!me){ $('login').classList.remove('hidden'); $('lmsg').innerHTML='<div class="msg err">Seu usuário não está ativo na Carteira Viva. Fale com a gestão.</div>'; await sb.auth.signOut(); return; }
+  if(error||!me){ $('login').classList.remove('hidden'); $('lmsg').innerHTML='<div class="msg err">Seu usuário não está ativo na Carteira. Fale com a gestão.</div>'; await sb.auth.signOut(); return; }
   S.me=me; S.dono=(me._virtual||me.admin)?me:null; S.estrategia=me.papel==='estrategia'; S.gestao=me.papel==='gestao'||S.estrategia; S.validaPlr=!!me.valida_plr; S.soPlr=me.papel==='plr'; if(S.soPlr) S.tab='plr';
   if(S.user.user_metadata?.trocar_senha) S.trocarSenha=true;
   $('login').classList.add('hidden'); $('appRoot').classList.remove('hidden');
@@ -1423,7 +1423,8 @@ function ocultaBar(id){ if(!S.gestao) return '';
     <span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm ${oc?'':'sec'}" onclick="toggleOculta(${id})">${oc?'Mostrar para os executivos':'Ocultar dos executivos'}</button><button class="btn sm sec" onclick="zerarAcao(${id})" title="Começar a ação do zero no novo ciclo (tudo fica guardado)">↺ Zerar base</button></span></div>`; }
 async function toggleOculta(id){
   const oc=oculta(id); if(!oc&&!await cvConfirm('Ocultar esta ação dos executivos? Eles deixam de ver o card, a tabela e a atuação nas outras telas. Nada é apagado.')) return;
-  const {error}=await sb.from('acoes').update({ativa:oc}).eq('id',id); if(error) return toast(error.message,true);
+  const {data:gr,error}=await sb.from('acoes').upsert({id, ativa:oc, nome:(S.acoes||[]).find(a=>a.id===id)?.nome||NOME_ACAO[id]||('Ação '+id)}).select(); if(error) return toast(error.message,true);
+  if(!gr||!gr.length) return toast('Não consegui gravar: seu perfil não tem permissão para alterar as ações.',true);
   await reload('acoes'); toast(oc?'Ação visível para os executivos':'Ação oculta para os executivos'); render(); }
 
 /* ---------- Base de Cobrança · Out/Nov (acao 6) ---------- */
@@ -4197,7 +4198,7 @@ const PV_PADRAO='';
 async function pvCfg(){ try{ const {data}=await sb.from('config_integracoes').select('valor,atualizado_em').eq('chave','painel_vencidos').maybeSingle(); return data?.valor?{...JSON.parse(data.valor),em:data.atualizado_em}:null; }catch(_){ return null; } }
 function pvConectar(){
   modal(`<div class="modal sm"><div class="mh"><div><h3>Conectar ao Painel de Vencidos</h3><p>Acionamentos e produtividade entram sozinhos no Controle de atuação</p></div><button class="x" onclick="closeModal()">×</button></div>
-  <div class="mb"><div class="msg info" style="margin:0 0 12px">1) No Supabase do <b>Painel de Vencidos</b> (não o da Carteira Viva), rode o arquivo <b>Painel_de_Vencidos_integracao_Carteira_Viva.sql</b>. No fim ele mostra um <b>TOKEN</b>.<br>2) Cole aqui o token e a chave pública (anon / publishable) do projeto do painel: Supabase › Project Settings › API.</div>
+  <div class="mb"><div class="msg info" style="margin:0 0 12px">1) No Supabase do <b>Painel de Vencidos</b> (não o da Carteira), rode o arquivo <b>Painel_de_Vencidos_integracao_Carteira_Viva.sql</b>. No fim ele mostra um <b>TOKEN</b>.<br>2) Cole aqui o token e a chave pública (anon / publishable) do projeto do painel: Supabase › Project Settings › API.</div>
     <div class="fgrid"><div class="fld full"><label>Endereço do projeto do painel</label><input id="pv_u" value="${PV_PADRAO}"></div>
     <div class="fld full"><label>Chave pública (anon / publishable)</label><input id="pv_k" placeholder="eyJ… ou sb_publishable_…"></div>
     <div class="fld full"><label>Token da integração</label><input id="pv_t" placeholder="o código que o SQL mostrou"></div><div id="pv_msg" class="full"></div></div></div>
@@ -4416,7 +4417,7 @@ function plrTimeHTML(){
       ${bloco('Consumo estratégico · executivos que atingiram a meta','chPvCon',ultC?`${mesCurto(ultC.c)}: ${pct(pctM(ultC),0)} dos executivos atingiram ou justificaram (${ultC.ok+ultC.ju} de ${ultC.n})`:'Sem dados',pctM(ultC),'',[
         [ultC?`${ultC.ok}/${ultC.n}`:'—',`atingiram em ${ultC?mesCurto(ultC.c):'—'}`,'ok'],[int(con.reduce((s,x)=>s+x.ju,0)),'justificadas no ano',''],[int(con.reduce((s,x)=>s+x.no,0)),'sem justificativa no ano','bad']])}
     </div>
-    <p class="mat" style="margin-top:10px">Cadastro: fotos da base (até ${ult?ddmm(ult.data):'—'}; a Carteira Viva guarda uma foto por dia quando a gestão abre Metas PLR). Pesquisa: validadas pela data de resposta, matrículas agrupadas incluídas. Arrecadação e consumo: justificativa aprovada conta como atingida.</p>
+    <p class="mat" style="margin-top:10px">Cadastro: fotos da base (até ${ult?ddmm(ult.data):'—'}; a Carteira guarda uma foto por dia quando a gestão abre Metas PLR). Pesquisa: validadas pela data de resposta, matrículas agrupadas incluídas. Arrecadação e consumo: justificativa aprovada conta como atingida.</p>
   </div>`;
 }
 function plrDrawCharts(){
@@ -4496,7 +4497,7 @@ async function plrIsentar(ind,e){ if(!S.gestao) return; const L=new Set(S.pv.ise
 </script>
 <script>
 /* =====================================================================
-   LUPA · Consultar matrícula: tudo o que a Carteira Viva tem dessa matrícula
+   LUPA · Consultar matrícula: tudo o que a Carteira tem dessa matrícula
    (carteira, ações atuais e ciclos zerados, histórico, saldo, faturamento,
     arrecadação, consumo, recuperação de cortados, CEDOC, observações,
     atividades externas). Executivo vê só o que é dele (regras do Supabase).
@@ -4505,7 +4506,7 @@ function lupaAbrir(pre){
   modal(`<div class="modal lg lupa"><div class="mh"><div style="flex:1"><form onsubmit="event.preventDefault();lupaBuscar()" style="display:flex;gap:10px;align-items:center">
       <div class="lupa-in">${ico('lupa')}<input id="lp_q" inputmode="numeric" autocomplete="off" placeholder="Digite a matrícula" value="${esc(pre||S.lupaUlt||'')}"></div>
       <button class="btn" type="submit">Consultar</button></form></div><button class="x" onclick="closeModal()">×</button></div>
-    <div class="mb" id="lp_res" style="min-height:120px"><p class="mat">Busca a matrícula em todas as bases da Carteira Viva: carteira, ações (inclusive ciclos já zerados), saldo, faturamento, arrecadação, consumo, recuperação de cortados e atividades externas.</p></div></div>`);
+    <div class="mb" id="lp_res" style="min-height:120px"><p class="mat">Busca a matrícula em todas as bases da Carteira: carteira, ações (inclusive ciclos já zerados), saldo, faturamento, arrecadação, consumo, recuperação de cortados e atividades externas.</p></div></div>`);
   setTimeout(()=>{ const i=$('lp_q'); i&&i.focus(); i&&i.select(); if(pre) lupaBuscar(); },30);
 }
 async function lupaBuscar(){
@@ -4519,7 +4520,7 @@ async function lupaBuscar(){
   if(!$('lp_res')) return;
   const b=base[0]||hist[0]||ab[0]||sal[0]||ced[0]||rec[0]||arq[0]||null;
   const nada=!b&&!fat.length&&!arr.length&&!con.length&&!ext.length&&!ah.length;
-  if(nada){ box.innerHTML=`<div class="empty"><b>Matrícula ${esc(q)} não encontrada</b>Ela não aparece em nenhuma base da Carteira Viva${S.gestao?'':' que você tem acesso'}.</div>`; return; }
+  if(nada){ box.innerHTML=`<div class="empty"><b>Matrícula ${esc(q)} não encontrada</b>Ela não aparece em nenhuma base da Carteira${S.gestao?'':' que você tem acesso'}.</div>`; return; }
   const nmA=id=>NOME_ACAO_L[id]||NOME_ACAO[id]||('Ação '+id);
   const badge=(t,k)=>`<span class="lp-badge ${k||''}">${t}</span>`;
   const sec=(t,n,html,vazio)=>`<div class="lp-sec"><div class="lp-h">${t}${n!=null?` <small>${n}</small>`:''}</div>${html||`<p class="mat" style="margin:2px 0 0">${vazio||'Sem registro.'}</p>`}</div>`;
@@ -5243,7 +5244,7 @@ function usuariosHTML(){
     if(!u.email) return '<span class="pill st-0">ainda não criou</span>';
     if(!l) return '<span class="pill st-5">sem login</span>';
     return `<span class="pill st-3">ativo</span><br><span class="mat">${l.ultimo_acesso?'último acesso '+fdt(l.ultimo_acesso):'nunca entrou'}</span>`; };
-  return `<div class="card"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start"><h2 style="margin:0">Logins da Carteira Viva</h2><button class="btn" onclick="loginNovo()">+ Criar login</button></div>
+  return `<div class="card"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start"><h2 style="margin:0">Logins da Carteira</h2><button class="btn" onclick="loginNovo()">+ Criar login</button></div>
     <p class="sub">Cada executivo cria a própria conta em <b>Primeiro acesso</b> (escolhe o nome dele e cria e-mail e senha) e vê só a própria carteira. Enquanto não criar, aparece como <b>ainda não criou</b> aqui. A gestão não se cadastra por fora: adicione com papel <b>Gestão</b> e o acesso é criado na hora (senha provisória <b>${SENHA_INICIAL}</b>, trocada no primeiro acesso).
     Se alguém esquecer a senha, clique em <b>Redefinir senha</b>: ela volta para a provisória e a pessoa troca de novo ao entrar.
     O campo <b>Executivo</b> precisa ser o nome exatamente como aparece nas bases.<br><b>Só Metas PLR</b>: para quem não tem carteira. Cadastre com nome e e-mail e clique em <b>Criar acesso</b>: a pessoa entra só no card Metas PLR para anexar evidências e justificativas das metas individuais.</p></div>
@@ -6170,7 +6171,7 @@ tabsDef = function(){ return _tabsBase().filter(x => !['cedoc','plr','cadpes','s
 S.mig = {};
 function migracaoHTML(){
   const M = S.mig, P = M.pacote;
-  return `<div class="card"><h3>Migração do Carteira Viva</h3>
+  return `<div class="card"><h3>Migração do Carteira</h3>
     <p class="mat">Anexe o arquivo <b>migracao_carteira_viva.json</b>. Ele substitui as tabelas do pacote pelos dados reais (os dados fictícios saem) e mostra a conferência linha a linha no final. Faça com só você usando o sistema.</p>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px"><input type="file" accept=".json" onchange="migLer(this.files[0])"><span class="mat">${esc(M.msg || '')}</span></div>
     ${P ? `<div class="scroll" style="margin-top:12px"><table class="fix" style="min-width:0"><thead><tr><th>Tabela</th><th class="r">Linhas no pacote</th>${M.res ? '<th class="r">Gravadas</th><th>Conferência</th>' : ''}</tr></thead><tbody>
