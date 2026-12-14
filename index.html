@@ -898,7 +898,7 @@ sb.auth.onAuthStateChange(async (ev)=>{
 async function start(){
   const {data:{session}}=await sb.auth.getSession();
   $('boot').classList.add('hidden');
-  if(!session){ $('login').classList.remove('hidden'); $('appRoot').classList.add('hidden'); return; }
+  if(!session){ $('login').classList.remove('hidden'); $('appRoot').classList.add('hidden'); cvPickerLogin(); return; }
   S.user=session.user;
   const {data:me,error}=await sb.from('usuarios').select('*').eq('email',S.user.email.toLowerCase()).maybeSingle();
   if(error||!me){ $('login').classList.remove('hidden'); $('lmsg').innerHTML='<div class="msg err">Seu usuário não está ativo na Carteira Viva. Fale com a gestão.</div>'; await sb.auth.signOut(); return; }
@@ -6303,6 +6303,36 @@ if (window.CV_PAGES) window.__CV.importarPacote = async (P, prog) => {
   try { await sb.rpc('fn_ajustar_sequencias'); } catch (_) {}
   return res;
 };
+
+/* ---------- GitHub Pages: "Quem é você?" antes da senha ---------- */
+async function cvPickerLogin(){
+  if (!window.CV_PAGES) return;
+  const box = $('lmsg'), form = $('lform'); if (!box || !form) return;
+  const fe = $('lemail') && $('lemail').closest('.fld'); if (fe) fe.classList.remove('hidden'); form.classList.remove('hidden'); $('lsub').textContent = 'Entre com seu e-mail e senha de acesso.';
+  let L = [];
+  try { const { data } = await sb.rpc('fn_equipe_login'); L = (data || []).map(u => Object.assign({ time:u.equipe }, u)); } catch (_) {}
+  if (!L.length) return; // sem lista: fica o login normal por e-mail
+  S._equipe = L; form.classList.add('hidden'); $('lsub').textContent = 'Quem é você?';
+  const lc = document.querySelector('.login-card'); if (lc) lc.style.maxWidth = '720px';
+  const card = (u, i) => { const ini = String(u.nome || '?').split(' ').filter(Boolean).map(x => x[0]).slice(0, 2).join('').toUpperCase();
+    return `<button type="button" class="pk-item" data-n="${esc(String(u.nome).toLowerCase())}" onclick="cvPickerEscolher(${i})"
+      style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:8px 10px;border:1px solid #E2E5F0;border-radius:10px;background:#fff;cursor:pointer">
+      <span style="width:34px;height:34px;border-radius:50%;background:#9DEEE7;color:#111799;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none">${u.foto ? `<img src="${u.foto}" style="width:100%;height:100%;object-fit:cover">` : ini}</span>
+      <span><b style="font-size:13.5px">${esc(u.nome)}</b><br><span style="font-size:11.5px;color:#6B7086">${u.papel === 'gestao' ? 'Gestão' : u.papel === 'estrategia' ? 'Estratégia' : 'Executivo'}${u.time ? ' · ' + u.time : ''}</span></span></button>`; };
+  const grupo = (t, f) => { const G = L.map((u, i) => [u, i]).filter(([u]) => f(u)); return G.length ? `<div class="pk-g" style="margin-top:12px"><div style="font-size:11px;font-weight:700;letter-spacing:.06em;color:#0027BD;text-transform:uppercase;margin-bottom:6px">${t}</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px">${G.map(([u, i]) => card(u, i)).join('')}</div></div>` : ''; };
+  box.innerHTML = `<input id="pkq" placeholder="Buscar pelo nome…" autocomplete="off" oninput="cvFiltrarNomes(this.value)" style="width:100%;height:40px;border:1px solid #E2E5F0;border-radius:10px;padding:0 12px;font-size:14px">
+    <div style="max-height:56vh;overflow:auto;margin-top:4px;padding-right:4px">
+    ${grupo('Gestão', u => u.papel === 'gestao')}${grupo('Estratégia', u => u.papel === 'estrategia')}
+    ${grupo('Executivos · Comercial', u => u.papel === 'executivo' && u.time === 'Comercial')}${grupo('Executivos · Residencial', u => u.papel === 'executivo' && u.time !== 'Comercial')}</div>`;
+  setTimeout(() => { const q = $('pkq'); if (q) q.focus(); }, 50);
+}
+function cvPickerEscolher(i){
+  const u = (S._equipe || [])[i]; if (!u) return;
+  $('lsub').innerHTML = `Olá, <b>${esc(u.nome)}</b>! Digite a sua senha.`;
+  $('lmsg').innerHTML = `<button type="button" class="link" style="margin-bottom:8px" onclick="cvPickerLogin()">← não sou eu</button>`;
+  $('lform').classList.remove('hidden'); $('lemail').value = u.email; $('lemail').closest('.fld').classList.add('hidden');
+  const p = $('lpass'); p.value = ''; setTimeout(() => p.focus(), 50);
+}
 
 /* =====================================================================
    BOOT
