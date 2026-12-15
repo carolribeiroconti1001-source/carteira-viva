@@ -1064,6 +1064,9 @@ const ACOES_IDS = [2,3,5]; // em uso desde dez/2026 (1, 4, 6 e 7 encerradas)
 const oculta = id => (S.acoes||[]).find(a=>a.id===id)?.ativa===false;
 const c6 = r => { const o=(r&&r.dados_origem&&r.dados_origem.cob6)||{}; const na=norm(o.check).includes('pagouambas')||o.check2==='NÃO ATUAR'||o.check2==='NADA A COBRAR'; return {...o, naoAtuar:na, check2: na?'NÃO ATUAR':(cobrarDe(o.check)||o.check2)}; };
 const L_MOTIVOS_COB6 = ['A VENCER'];
+const L_JUST_COB = ['Aguardando empenho/orçamento','Processo administrativo/licitação','Dificuldade financeira','Contestação de valor/fatura','Consumo elevado/vazamento','Não recebeu a fatura','Pagamento já realizado','Pagamento em atraso','Troca de gestão/responsável','Cliente não localizado','Outros'];
+const L_STATUS_COB = ['Sem retorno','Justificado','Promessa de pagamento','Acordo/parcelamento','Pago','Escalonado'];
+const L_PROX_COB = ['Acompanhar pagamento','Pagamento efetuado','Acordo e negociação comercial','Nova cobrança','Visita ao cliente','Escalonar para gestão','Encaminhar ao jurídico'];
 function vencTag(d){ if(!d) return ''; const n=diasAte(d); return `<span class="pz ${n<0?'pz-v':n<=3?'pz-a':'pz-ok'}" style="margin-top:3px">${n<0?`venceu há ${-n} dia${n===-1?'':'s'}`:n===0?'vence hoje':`vence em ${n} dia${n>1?'s':''}`}</span>`; }
 // Check 2: cobrar a(s) referência(s) que não foram pagas
 function cobrarDe(check){ if(!check) return null; const t=norm(check);
@@ -1522,6 +1525,7 @@ function opts(list,val,blank='—'){ const l=[...list]; if(val&&!l.includes(val)
   return `<option value="">${blank}</option>`+l.map(o=>`<option ${o===val?'selected':''}>${esc(o)}</option>`).join(''); }
 
 function autoStatus(r){
+  if(r.acao_id===2&&r.estagio&&!['Em aprovação','Recuperado','Finalizado'].includes(r.status)){ const e=r.estagio; if(e==='Pago') return 'Pagamento identificado'; if(e==='Promessa de pagamento'||e==='Acordo/parcelamento') return 'Acordo aceito'; return 'Em atuação'; }
   if(['Em aprovação','Recuperado','Pagamento identificado','Finalizado'].includes(r.status)) return r.status;
   if(r.acao_id===5){ return r.fatura_antecipada==='Sim'?'Fatura antecipada':r.status_atuacao?'Em atuação':r.status; }
   if(r.acao_id===4){ return (r.status_atuacao||r.observacao)?(r.status==='Não iniciado'?'Em atuação':r.status):r.status; }
@@ -1567,6 +1571,8 @@ async function openAtuar(aid,mat){
     ? [['Sup',r.carteira],['Pagamento',pgtoLbl(s7(r).status_pgto)],['Saldo vencido',money2(r.valor)],['Notas vencidas',s7(r).notas],['Venc. mais antigo',fdate(r.vencimento)],['Obs. da base',s7(r).obs]]
     : cb6
     ? [['Referência',r.base_origem],['Check · status atual',c6(r).check],['Check 2 · o executivo deverá fazer',c6(r).check2],['Vencimento',fdate(r.vencimento)],['Débito',money2(r.valor)],['Carteira',r.carteira],['Diretoria',r.regiao]]
+    : aid===2
+    ? [['Categoria',r.utilizacao||r.carteira],['SUP',r.regiao],['Curva',r.curva],['Saldo vencido',money2(r.valor)],['Qtd contas vencidas',r.dados_origem?.qtd_contas],['Aging',r.aging!=null?r.aging+' dias':null],['Faixa de aging',r.dados_origem?.faixa_aging],['Último pagamento',r.dados_origem?.ultimo_pag]]
     : cob
     ? [['Carteira',r.carteira],['Vencimento',fdate(r.vencimento)],['Valor',money2(r.valor)],['Aging',r.aging!=null?r.aging+' dias':null],['Perfil de pagamento',r.perfil_pagamento],['Base',r.base_origem],['Situação',r.sit_ligacao],['Diretoria',r.regiao],['Pagou no mês',r.pagou_mes]]
     : [['Situação',r.sit_ligacao],['Saldo vencido',money2(r.saldo_vencido)],['Saldo a vencer',money2(r.saldo_a_vencer)],['Aging',r.aging!=null?r.aging+' dias':null],
@@ -1591,6 +1597,14 @@ async function openAtuar(aid,mat){
         <div class="fld full"><label>Status de atuação</label><select id="a_mot" onchange="$('a_nvW').style.display=this.value==='A VENCER'?'':'none'">${opts([...L_MOTIVOS_COB6,...L_MOTIVOS_COB],r.status_atuacao)}</select></div>
         <div class="fld full" id="a_nvW" style="display:${r.status_atuacao==='A VENCER'?'':'none'}"><label>Data de vencimento <span style="color:var(--rose)">*</span></label><input type="date" id="a_nv" value="${r.status_atuacao==='A VENCER'&&r.novo_vencimento||''}"><span class="help">A fatura ainda não venceu: informe quando vence.</span></div>
         <div class="fld"><label>Data de agendamento</label><input type="date" id="a_ag" value="${r.data_agendamento||''}"></div>`
+    : aid===2 ? `
+        <div class="fld"><label>Data da cobrança</label><input type="date" id="a_dc" value="${new Date().toISOString().slice(0,10)}"></div>
+        <div class="fld"><label>Equipe</label><select id="a_eq">${opts(['Privado','Público'],r.dados_origem?.equipe||'Privado')}</select></div>
+        <div class="fld full"><label>Justificativa <span style="color:var(--rose)">*</span></label><select id="a_ju">${opts([...new Set([...L_JUST_COB,...(r.status_atuacao&&!L_JUST_COB.includes(r.status_atuacao)?[r.status_atuacao]:[])])],r.status_atuacao)}</select></div>
+        <div class="fld"><label>Status <span style="color:var(--rose)">*</span></label><select id="a_sc">${opts(L_STATUS_COB,r.estagio)}</select></div>
+        <div class="fld"><label>Previsão de pagamento</label><input type="date" id="a_pp" value="${r.prazo_retorno||''}"></div>
+        <div class="fld full"><label>Próxima ação</label><input id="a_px" list="a_pxL" value="${esc(r.plano_acao||'')}" placeholder="Ex.: Acompanhar pagamento"><datalist id="a_pxL">${L_PROX_COB.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div>
+        ${(r.dados_origem?.registro||[]).length?`<div class="fld full"><label>Histórico de cobranças (planilha de justificativas)</label><div style="max-height:150px;overflow:auto;font-size:12px;border:1px solid var(--line,#e3e8ef);border-radius:8px;padding:6px 10px">${r.dados_origem.registro.map(x=>`<div style="padding:4px 0;border-bottom:1px dashed #e3e8ef"><b>${x.data?fdate(x.data):'—'}</b> · ${esc(x.status||'—')} · ${esc(x.just||'')}${x.prev?` · previsão ${fdate(x.prev)}`:''}${x.prox?` · ${esc(x.prox)}`:''}${x.exec?` <span class="mat">(${esc(x.exec)})</span>`:''}${x.ret?`<br><span class="mat">${esc(x.ret)}</span>`:''}</div>`).join('')}</div></div>`:''}`
     : cob&&!sl7 ? `
         <div class="fld full"><label>Status de atuação</label><select id="a_mot">${opts(L_MOTIVOS_COB,r.status_atuacao)}</select></div>
         <div class="fld"><label>Data de agendamento</label><input type="date" id="a_ag" value="${r.data_agendamento||''}"></div>`
@@ -1613,7 +1627,7 @@ async function openAtuar(aid,mat){
       <div class="fgrid">${campos}
         <div class="fld"><label>Status</label><select id="a_st"><option value="__auto">Automático (pela plataforma) · atual: ${esc(r.status)}</option>${STATUS.map(s=>`<option>${s[0]}</option>`).join('')}</select>
           <span class="help">Deixe em "Automático" para a plataforma definir o status pelas informações preenchidas.</span></div>
-        <div class="fld full"><label>${sl7?(esteiraAtiva()?'Situação · contextualize o caso':'Situação · detalhe a situação da matrícula')+' <span style="color:var(--rose)">*</span>':cob?'Observação <span style="color:var(--rose)">*</span>':'Observação'}</label><textarea id="a_obs" rows="3" placeholder="${sl7?'Ex.: Falei com o síndico, ficou de pagar a fatura de outubro até 28/11 por PIX.':''}">${esc(r.observacao||(o7&&!r.observacao?o7.observacao||'':''))}</textarea></div>
+        <div class="fld full"><label>${sl7?(esteiraAtiva()?'Situação · contextualize o caso':'Situação · detalhe a situação da matrícula')+' <span style="color:var(--rose)">*</span>':cob?(aid===2?'Retorno do cliente':'Observação')+' <span style="color:var(--rose)">*</span>':'Observação'}</label><textarea id="a_obs" rows="3" placeholder="${sl7?'Ex.: Falei com o síndico, ficou de pagar a fatura de outubro até 28/11 por PIX.':''}">${esc(r.observacao||(o7&&!r.observacao?o7.observacao||'':''))}</textarea></div>
       </div>
       ${rec.length?`<div class="msg info">Recuperação registrada: ${rec.map(x=>`${x.status} em ${fdate(x.criado_em)}`).join(' · ')}</div>`:''}
       <h3 style="font-family:var(--font-display);font-size:14.5px;margin:6px 0 8px">Histórico</h3>
@@ -1654,6 +1668,13 @@ async function saveAtuar(aid,mat){
     return gravarAtuacao(aid,mat,r,upd3);
   }
   if(ACOES_ESTEIRA.includes(aid)){ const x=esteiraLer(aid); if(x.erro){ toast(x.erro,true); $(x.el)&&$(x.el).focus(); return; } return gravarAtuacao(aid,mat,r,x.upd); }
+  if(aid===2){
+    if(!v('a_ju')){ toast('Escolha a justificativa.',true); $('a_ju').focus(); return; }
+    if(!v('a_sc')){ toast('Escolha o status da cobrança.',true); $('a_sc').focus(); return; }
+    if(!(v('a_obs')||'').trim()){ toast('Descreva o retorno do cliente.',true); $('a_obs').focus(); return; }
+    return gravarAtuacao(aid,mat,r,{status_atuacao:v('a_ju'),estagio:v('a_sc'),prazo_retorno:v('a_pp'),plano_acao:(v('a_px')||'').trim()||null,data_acao:v('a_dc'),observacao:v('a_obs'),
+      dados_origem:{...(r.dados_origem||{}),equipe:v('a_eq'),registro:[{data:v('a_dc'),just:v('a_ju'),status:v('a_sc'),ret:v('a_obs'),prev:v('a_pp'),prox:(v('a_px')||'').trim()||null,exec:(S.me&&S.me.nome)||r.executivo,equipe:v('a_eq')},...(r.dados_origem?.registro||[])]}});
+  }
   if((aid===2||aid===6)&&!(v('a_obs')||'').trim()){ toast('A observação é obrigatória: descreva a atuação.',true); $('a_obs').focus(); return; }
   if(aid===6&&v('a_mot')==='A VENCER'&&!v('a_nv')){ toast('Informe a data de vencimento.',true); $('a_nv').focus(); return; }
   const upd = aid===6 ? {status_atuacao:v('a_mot'),novo_vencimento:v('a_mot')==='A VENCER'?v('a_nv'):null,data_agendamento:v('a_ag'),observacao:v('a_obs')}
@@ -1686,7 +1707,8 @@ function exportAcao(){
   else if(S.acaoSel==='saldo'){ nome='Saldo_de_Contas';
     out=rows.map(r=>({Matrícula:r.matricula,Cliente:r.cliente,Executivo:r.executivo,Carteira:r.carteira,'Saldo vencido':+r.saldo_vencido||0,'Notas vencidas':r.notas_vencidas,'Vencimento mais antigo':r.venc_mais_antigo,'Tipo de fatura':r.tipo_boleto,Aging:r.aging,Faixa:r.faixa,Diretoria:r.diretoria,Perfil:r.perfil,Classificação:r.classificacao,Situação:r.situacao,'Atuação em outras bases':ob(r.matricula)})); }
   else if(S.acaoSel===2){ nome='Acao_de_Cobranca';
-    out=rows.map(r=>({Matrícula:r.matricula,Cliente:r.cliente,Executivo:r.executivo,Carteira:r.carteira,Vencimento:r.vencimento,Valor:+r.valor||0,'Qtd faturas':Math.max(1,nFat(r)),'Valores das faturas':(r.dados_origem?.faturas||[]).map(x=>x.valor).join(' + '),Aging:r.aging,'Perfil de pagamento':r.perfil_pagamento,Base:r.base_origem,'Status de atuação':r.status_atuacao,'Data agendamento':r.data_agendamento,Observação:r.observacao,Status:r.status,'Outras ações':ob(r.matricula),'Atualizado em':fdt(r.atualizado_em)})); }
+    out=rows.map(r=>({'DATA AÇÃO':r.data_acao?fdate(r.data_acao):'',NUM_LIGACAO:r.matricula,NOM_CLIENTE:r.cliente,CATEGORIA:r.utilizacao||'','QTD CONTAS VENCIDAS':r.dados_origem?.qtd_contas??'',SALDO_VENCIDO_TOTAL:+r.valor||0,'AGING DÉBITO':r.aging??'','CLASSIFIC AGING':r.dados_origem?.faixa_aging||'',DATA_VENC:r.vencimento?fdate(r.vencimento):'','SUP ATUAL':r.regiao||'',CURVA:r.curva||'',
+      'DATA COBRANÇA':r.data_acao?fdate(r.data_acao):'',EQUIPE:r.dados_origem?.equipe||'',JUSTIFICATIVA:r.status_atuacao||'',STATUS:r.estagio||'','RETORNO DO CLIENTE':r.observacao||'','PREVISÃO DE PAGAMENTO':r.prazo_retorno?fdate(r.prazo_retorno):'','PRÓXIMA AÇÃO':r.plano_acao||'',EXECUTIVO:r.executivo,'Status na plataforma':r.status,'Atualizado em':fdt(r.atualizado_em)})); }
   else { nome='Acao1';
     out=rows.map(r=>({Matrícula:r.matricula,Cliente:r.cliente,Executivo:r.executivo,Base:r.origem,Situação:r.sit_ligacao,
     'Saldo vencido':+r.saldo_vencido||0,'Saldo a vencer':+r.saldo_a_vencer||0,Aging:r.aging,Economias:r.economias,Região:r.regiao,Bairro:r.bairro,
@@ -4676,7 +4698,7 @@ function cargasHTML(){
     <div class="card"><h3>2 · Base Procx (Acomp Carteiras)</h3><p>Planilha com as abas <b>Faturamento</b>, <b>Arrecadação</b> e <b>Consumo</b>. A plataforma cruza pela matrícula com a carteira do mês para saber de qual executivo é cada fatura e pagamento.</p>
       ${dropBox('upCart','📎 Anexar base Procx (.xlsx)','.xlsx,.xls','upArquivo')}
       <p class="mat" style="margin-top:8px">${ultCarga('procx')}</p></div>
-    <div class="card"><h3>Ação de Cobrança</h3><p>Planilha da Ação de Cobrança (aba <b>BASE</b>: frustrantes do mês + base de oportunidade). Matrículas novas entram; as que já existem mantêm a atuação; as que saíram da base e nunca foram atuadas são retiradas.</p>
+    <div class="card"><h3>Ação de Cobrança</h3><p>Planilha <b>Controle de Justificativas de Não Pagamento</b>: a aba <b>Registro diário</b> é a base da ação. Cada matrícula entra com o último retorno registrado (justificativa, status, retorno, previsão e próxima ação) e as cobranças anteriores ficam no histórico. O executivo vem da carteira do mês. Atuações já feitas na plataforma são mantidas; matrículas que saíram e nunca foram atuadas são retiradas.</p>
       ${dropBox('upCob','📎 Anexar Ação de Cobrança (.xlsx)','.xlsx,.xls','upCobranca')}
       <p class="mat" style="margin-top:8px">${ultCarga('acao_cobranca')}</p></div>
     <div class="card"><h3>Base de Cobrança · Out/Nov</h3><p>Planilha com as abas <b>Out</b> e <b>Nov</b> (Matrícula, Cliente, check, Débito, Venc, Ação 1…5). Outubro entra inteira ("Pagou ambas" aparece como não atuar); de Novembro só as sem pagamento. Quem saiu da base e não tem atuação é retirado; atuações nunca se perdem.</p>
@@ -5051,10 +5073,71 @@ async function upLacuna(file){
   }catch(e){ upMsg(`<div class="msg err">Erro: ${esc(e.message||e)}</div>`); }
 }
 /* ---------- Ação de Cobrança ---------- */
+async function upCobrancaJust(wb,file){
+  const sn=wb.SheetNames.find(n=>/registro/i.test(n)); if(!sn) return false;
+  const txt=v=>v==null||v===''||v==='#N/A'||String(v).trim()==='-'?null:String(v).trim();
+  const ler=(nome,chave)=>{ const ws=wb.Sheets[nome]; let mr=0,mc=0; for(const k in ws){ if(k[0]==='!') continue; const c=XLSX.utils.decode_cell(k); if(c.r>mr) mr=c.r; if(c.c>mc) mc=c.c; }
+    const A=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null,blankrows:false,range:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:mr,c:mc}})});
+    const h=A.findIndex(r=>(r||[]).some(c=>chave.includes(norm(c)))); if(h<0) return null;
+    const head=A[h].map(x=>x==null?'':String(x)); return {head,rows:A.slice(h+1)}; };
+  const B={head:[],rows:[]}; // a base é a aba Registro diário
+  const cb=k=>colIdx(B.head,k);
+  const ib={m:cb(['matricula']),ch:cb(['chavecliente']),cli:cb(['cliente','nomcliente']),sup:cb(['superintendencia','supatual']),cat:cb(['categoria']),cad:cb(['cadastro']),cur:cb(['curva']),
+    qtd:cb(['qtdcontasvencidas']),sal:cb(['saldovencidors','saldovencido','saldovencidototal']),ag:cb(['agingdias','agingdebito','aging']),fx:cb(['faixadeaging','classificaging']),up:cb(['ultimopagamento','ultimomespagclassif']),
+    dc:cb(['datacobranca']),eq:cb(['equipe']),ju:cb(['justificativa']),st:cb(['status']),ret:cb(['retornodocliente']),pr:cb(['previsaodepagamento']),px:cb(['proximaacao']),ex:cb(['executivo'])};
+  const gb=(r,k)=>ib[k]>=0?r[ib[k]]:null;
+  // Registro diário = histórico das cobranças já feitas
+  const reg=new Map(), regInfo=new Map(); const rn=sn;
+  { const R=ler(rn,['numligacao','matricula']); if(!R) throw new Error(`Na aba ${sn} não encontrei a coluna NUM_LIGACAO.`); { const c=k=>colIdx(R.head,k);
+    const ir={da:c(['dataacao']),m:c(['numligacao','matricula']),cli:c(['nomcliente','cliente']),cat:c(['categoria']),qtd:c(['qtdcontasvencidas']),sal:c(['saldovencidototal','saldovencido']),ag:c(['agingdebito','aging']),fx:c(['classificaging']),
+      sup:c(['supatual','superintendencia']),cur:c(['curva']),dc:c(['datacobranca']),dv:c(['datavenc']),up:c(['ultimomespagclassif']),eq:c(['equipe']),ju:c(['justificativa']),st:c(['status']),ret:c(['retornodocliente']),pr:c(['previsaodepagamento']),px:c(['proximaacao']),ex:c(['executivo'])};
+    const g=(r,k)=>ir[k]>=0?r[ir[k]]:null;
+    R.rows.forEach(r=>{ const m=toMat(g(r,'m')); if(!m) return;
+      const x={data:toISO(g(r,'dc'))||toISO(g(r,'da')),just:txt(g(r,'ju')),status:txt(g(r,'st')),ret:txt(g(r,'ret')),prev:toISO(g(r,'pr')),prox:txt(g(r,'px')),exec:txt(g(r,'ex')),equipe:txt(g(r,'eq'))};
+      if(!x.status&&!x.just&&!x.ret) return; (reg.get(m)||reg.set(m,[]).get(m)).push(x);
+      const ant=regInfo.get(m), dt=x.data||''; if(!ant||dt>=ant._dt) regInfo.set(m,{_dt:dt,cliente:txt(g(r,'cli')),categoria:txt(g(r,'cat')),saldo:toNum(g(r,'sal')),aging:toNum(g(r,'ag')),qtd:toNum(g(r,'qtd')),faixa:txt(g(r,'fx')),sup:txt(g(r,'sup')),curva:txt(g(r,'cur')),venc:toISO(g(r,'dv')),ultimo:g(r,'up')}); });
+    reg.forEach(l=>l.sort((a,b)=>String(b.data||'').localeCompare(String(a.data||'')))); } }
+  const baseRows=B.rows.filter(r=>toMat(gb(r,'m')));
+  const mats=[...new Set([...baseRows.map(r=>toMat(gb(r,'m'))),...reg.keys()])];
+  // dono da matrícula = carteira do mês
+  const execCart={}; for(let i=0;i<mats.length;i+=200){ const {data}=await sb.from('carteira_base').select('matricula,executivo').in('matricula',mats.slice(i,i+200)); (data||[]).forEach(x=>{ if(x.executivo) execCart[x.matricula]=x.executivo; }); }
+  const exist=Object.fromEntries(S.acao.filter(a=>a.acao_id===2).map(a=>[a.matricula,a]));
+  const atuado=e=>!!(e&&(e.status_atuacao||e.estagio||e.observacao||e.status!=='Não iniciado'));
+  const byMat=new Map(baseRows.map(r=>[toMat(gb(r,'m')),r]));
+  let semExec=0;
+  const novos=mats.map(m=>{ const r=byMat.get(m), ri=regInfo.get(m)||{}, e=exist[m], h=reg.get(m)||[], ult=h[0];
+    const ex=execCart[m]||(r&&txt(gb(r,'ex')))||(ult&&ult.exec)||e?.executivo||null; if(!ex) semExec++;
+    const doArq=r&&(txt(gb(r,'st'))||txt(gb(r,'ju'))||txt(gb(r,'ret')))?{just:txt(gb(r,'ju')),status:txt(gb(r,'st')),ret:txt(gb(r,'ret')),prev:toISO(gb(r,'pr')),prox:txt(gb(r,'px')),data:toISO(gb(r,'dc')),equipe:txt(gb(r,'eq'))}:null;
+    const at=doArq||ult||null;
+    const o={acao_id:2,matricula:m,executivo:ex,
+      cliente:(r&&txt(gb(r,'cli')))||ri.cliente||e?.cliente||null, regiao:(r&&txt(gb(r,'sup')))||ri.sup||e?.regiao||null,
+      utilizacao:(r&&txt(gb(r,'cat')))||ri.categoria||e?.utilizacao||null, carteira:'GC PRIVADO', curva:(r&&txt(gb(r,'cur')))||ri.curva||e?.curva||null,
+      valor:r?toNum(gb(r,'sal')):(ri.saldo??e?.valor??null), saldo_vencido:r?toNum(gb(r,'sal')):(ri.saldo??e?.saldo_vencido??null), aging:r?toNum(gb(r,'ag')):(ri.aging??e?.aging??null),
+      base_origem:'Registro diário', vencimento:ri.venc||e?.vencimento||null,
+      dados_origem:{...(e?.dados_origem||{}),chave:r?txt(gb(r,'ch')):(e?.dados_origem?.chave||null),qtd_contas:r?toNum(gb(r,'qtd')):(ri.qtd??null),faixa_aging:r?txt(gb(r,'fx')):(ri.faixa||null),
+        ultimo_pag:r?txt(gb(r,'up')):(ri.ultimo!=null&&ri.ultimo!==''?(typeof ri.ultimo==='number'?(toISO(ri.ultimo)||'').slice(0,7).split('-').reverse().join('/'):String(ri.ultimo)):(e?.dados_origem?.ultimo_pag||null)),cadastro:r?txt(gb(r,'cad')):null,equipe:e?.dados_origem?.equipe||at?.equipe||'Privado',registro:(()=>{ const k=x=>[x.data,x.status,x.just,x.ret].join('|'), ks=new Set(h.map(k)); return [...h,...(e?.dados_origem?.registro||[]).filter(x=>!ks.has(k(x)))].sort((a,b)=>String(b.data||'').localeCompare(String(a.data||''))); })()}};
+    if(atuado(e)){ Object.assign(o,{status:e.status,status_origem:e.status_origem}); }
+    else if(at){ Object.assign(o,{status_atuacao:at.just,estagio:at.status,observacao:at.ret,prazo_retorno:at.prev,plano_acao:at.prox,data_acao:at.data});
+      o.status=autoStatus({...o,status:'Não iniciado'}); o.status_origem='planilha'; }
+    else { o.status='Não iniciado'; o.status_origem='base'; }
+    return o; });
+  const naoVieram=Object.values(exist).filter(a=>!mats.includes(a.matricula));
+  let remover=naoVieram.filter(a=>!atuado(a));
+  if(remover.length && !await cvConfirm(`${remover.length} matrícula(s) que já estavam na Ação de Cobrança NÃO vieram nesta planilha e nunca foram atuadas.\n\nOK = retirar essas matrículas\nCancelar = manter todas (só acrescentar)`)) remover=[];
+  const qtdNovas=novos.filter(n=>!exist[n.matricula]).length, soReg=novos.filter(n=>!byMat.has(n.matricula)).length, comHist=novos.filter(n=>(n.dados_origem.registro||[]).length).length;
+  if(!await cvConfirm(`Planilha de Justificativas · Ação de Cobrança (aba ${sn})\n\n• ${int(novos.length)} matrículas cobradas\n• ${int(reg.size?[...reg.values()].reduce((s,l)=>s+l.length,0):0)} registros de cobrança no histórico\n• ${int(qtdNovas)} novas na plataforma${remover.length?`\n• ${remover.length} serão retiradas (saíram e nunca foram atuadas)`:''}${semExec?`\n\n⚠ ${semExec} sem executivo na carteira do mês.`:''}\n\nAs atuações já feitas na plataforma são mantidas. Gravar?`)) return true;
+  prog('Gravando Ação de Cobrança…',0);
+  await sb.from('acoes').upsert({id:2,nome:'Ação de Cobrança',inicio:new Date().toISOString().slice(0,10)},{onConflict:'id',ignoreDuplicates:true});
+  for(let i=0;i<novos.length;i+=300){ const {error}=await sb.from('acao_base').upsert(novos.slice(i,i+300),{onConflict:'acao_id,matricula'}); if(error) throw error; prog('Gravando Ação de Cobrança…',Math.min(i+300,novos.length)/novos.length); }
+  for(let i=0;i<remover.length;i+=200){ const {error}=await sb.from('acao_base').delete().eq('acao_id',2).in('matricula',remover.slice(i,i+200).map(r=>r.matricula)); if(error) throw error; }
+  await sb.from('cargas').insert({tipo:'acao_cobranca',competencia:nowComp(),arquivo:file.name,linhas:novos.length,detalhe:{novas:qtdNovas,retiradas:remover.length,registro:soReg,formato:'justificativas'}});
+  upMsg(`<div class="msg ok">Ação de Cobrança atualizada pela planilha de justificativas · ${int(novos.length)} matrículas (${int(qtdNovas)} novas${remover.length?`, ${remover.length} retiradas`:''}). Atuações já registradas foram mantidas.</div>`);
+  await Promise.all([reload('acao'),reload('cargas')]); render(); return true;
+}
 async function upCobranca(file){
   if(!file) return;
   try{
-    const wb=await readBook(file); let head,rows;
+    const wb=await readBook(file); if(await upCobrancaJust(wb,file)) return; let head,rows;
     const ordem=[...wb.SheetNames].sort((a,b)=>(norm(b)==='base')-(norm(a)==='base'));
     for(const sn of ordem){ const x=sheetRows(wb.Sheets[sn]); if(colIdx(x.head,A_MAT)>=0&&colIdx(x.head,A_EXE)>=0&&colIdx(x.head,['valor'])>=0&&(norm(sn)==='base'||colIdx(x.head,['statusatuacao'])>=0)){ head=x.head; rows=x.rows; break; } }
     if(!head) throw new Error('Não encontrei a aba BASE (com NUM_LIGACAO, EXECUTIVO e Valor).');
