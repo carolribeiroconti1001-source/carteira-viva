@@ -1004,7 +1004,7 @@ const ICONS={
 };
 const ico = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>`;
 function emPlano(m){ return (S.matsPlano||new Set()).has(m); }
-function render(){ try{ cvSyncAcoes(); }catch(_){}
+function render(){ try{ cvSyncAcoes(); if(S.me&&S._lstUser!==S.me.email){ S._lstUser=S.me.email; cvLoadListas().then(()=>{ try{ render(); }catch(_){} }); } }catch(_){}
   destroyCharts();
   S.matsPlano=new Set(S.acao.filter(a=>S.gestao||!(S.acoes||[]).some(x=>x.id===a.acao_id&&x.ativa===false)).map(a=>a.matricula));
   if(!tabsDef().some(t=>t[0]===S.tab)) S.tab=tabsDef()[0][0];
@@ -1606,8 +1606,8 @@ async function openAtuar(aid,mat){
     : isCobLike(aid) ? `
         <div class="fld"><label>Data da cobrança</label><input type="date" id="a_dc" value="${new Date().toISOString().slice(0,10)}"></div>
         <div class="fld"><label>Equipe</label><select id="a_eq">${opts(['Privado','Público'],r.dados_origem?.equipe||'Privado')}</select></div>
-        <div class="fld full"><label>Justificativa <span style="color:var(--rose)">*</span></label><select id="a_ju">${opts([...new Set([...L_JUST_COB,...(r.status_atuacao&&!L_JUST_COB.includes(r.status_atuacao)?[r.status_atuacao]:[])])],r.status_atuacao)}</select></div>
-        <div class="fld"><label>Status <span style="color:var(--rose)">*</span></label><select id="a_sc">${opts(L_STATUS_COB,r.estagio)}</select></div>
+        <div class="fld full"><label>${aid===2?'Justificativa':'Resultado da atuação'} <span style="color:var(--rose)">*</span></label><select id="a_ju">${opts(listaJustAcao(aid),r.status_atuacao)}</select></div>
+        ${listaStatusAcao(aid).length?`<div class="fld"><label>Status <span style="color:var(--rose)">*</span></label><select id="a_sc">${opts(listaStatusAcao(aid),r.estagio)}</select></div>`:''}
         <div class="fld"><label>Previsão de pagamento</label><input type="date" id="a_pp" value="${r.prazo_retorno||''}"></div>
         <div class="fld full"><label>Próxima ação</label><input id="a_px" list="a_pxL" value="${esc(r.plano_acao||'')}" placeholder="Ex.: Acompanhar pagamento"><datalist id="a_pxL">${L_PROX_COB.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div>
         ${(r.dados_origem?.registro||[]).length?`<div class="fld full"><label>Histórico de cobranças (planilha de justificativas)</label><div style="max-height:150px;overflow:auto;font-size:12px;border:1px solid var(--line,#e3e8ef);border-radius:8px;padding:6px 10px">${r.dados_origem.registro.map(x=>`<div style="padding:4px 0;border-bottom:1px dashed #e3e8ef"><b>${x.data?fdate(x.data):'—'}</b> · ${esc(x.status||'—')} · ${esc(x.just||'')}${x.prev?` · previsão ${fdate(x.prev)}`:''}${x.prox?` · ${esc(x.prox)}`:''}${x.exec?` <span class="mat">(${esc(x.exec)})</span>`:''}${x.ret?`<br><span class="mat">${esc(x.ret)}</span>`:''}</div>`).join('')}</div></div>`:''}`
@@ -1675,11 +1675,12 @@ async function saveAtuar(aid,mat){
   }
   if(ACOES_ESTEIRA.includes(aid)){ const x=esteiraLer(aid); if(x.erro){ toast(x.erro,true); $(x.el)&&$(x.el).focus(); return; } return gravarAtuacao(aid,mat,r,x.upd); }
   if(isCobLike(aid)){
-    if(!v('a_ju')){ toast('Escolha a justificativa.',true); $('a_ju').focus(); return; }
-    if(!v('a_sc')){ toast('Escolha o status da cobrança.',true); $('a_sc').focus(); return; }
+    if(!v('a_ju')){ toast(aid===2?'Escolha a justificativa.':'Escolha o resultado da atuação.',true); $('a_ju').focus(); return; }
+    if($('a_sc')&&!v('a_sc')){ toast('Escolha o status.',true); $('a_sc').focus(); return; }
+    const _est=$('a_sc')?v('a_sc'):mapResultado(v('a_ju'));
     if(!(v('a_obs')||'').trim()){ toast('Descreva o retorno do cliente.',true); $('a_obs').focus(); return; }
-    return gravarAtuacao(aid,mat,r,{status_atuacao:v('a_ju'),estagio:v('a_sc'),prazo_retorno:v('a_pp'),plano_acao:(v('a_px')||'').trim()||null,data_acao:v('a_dc'),observacao:v('a_obs'),
-      dados_origem:{...(r.dados_origem||{}),equipe:v('a_eq'),registro:[{data:v('a_dc'),just:v('a_ju'),status:v('a_sc'),ret:v('a_obs'),prev:v('a_pp'),prox:(v('a_px')||'').trim()||null,exec:(S.me&&S.me.nome)||r.executivo,equipe:v('a_eq')},...(r.dados_origem?.registro||[])]}});
+    return gravarAtuacao(aid,mat,r,{status_atuacao:v('a_ju'),estagio:_est,prazo_retorno:v('a_pp'),plano_acao:(v('a_px')||'').trim()||null,data_acao:v('a_dc'),observacao:v('a_obs'),
+      dados_origem:{...(r.dados_origem||{}),equipe:v('a_eq'),registro:[{data:v('a_dc'),just:v('a_ju'),status:_est,ret:v('a_obs'),prev:v('a_pp'),prox:(v('a_px')||'').trim()||null,exec:(S.me&&S.me.nome)||r.executivo,equipe:v('a_eq')},...(r.dados_origem?.registro||[])]}});
   }
   if((aid===2||aid===6)&&!(v('a_obs')||'').trim()){ toast('A observação é obrigatória: descreva a atuação.',true); $('a_obs').focus(); return; }
   if(aid===6&&v('a_mot')==='A VENCER'&&!v('a_nv')){ toast('Informe a data de vencimento.',true); $('a_nv').focus(); return; }
@@ -5081,9 +5082,28 @@ async function upLacuna(file){
   }catch(e){ upMsg(`<div class="msg err">Erro: ${esc(e.message||e)}</div>`); }
 }
 /* ---------- Ação de Cobrança ---------- */
+const GEN_RESULTADOS = ['Pagamento realizado','Previsão de pagamento','Parcelamento','Pendente de retorno','Cliente não localizado','Contestação de valor/fatura','Outros'];
+function mapResultado(rs){ const n=norm(rs||''); if(!n) return null;
+  return /realizad|^pago|quitad/.test(n)?'Pago':/previs|promessa/.test(n)?'Promessa de pagamento':/parcel|acordo|negocia/.test(n)?'Acordo/parcelamento':/escalon/.test(n)?'Escalonado':/justific/.test(n)?'Justificado':'Sem retorno'; }
+function cfgListaAcao(aid){ return (S.listasAcao||{})['acao_'+aid]||null; }
+function listaJustAcao(aid){ if(aid===2) return L_JUST_COB; const c=cfgListaAcao(aid); if(c&&c.just&&c.just.length) return c.just;
+  const v=[...new Set(S.acao.filter(a=>a.acao_id===aid).map(a=>a.status_atuacao).filter(x=>x&&x!=='-'))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  return v.length?v:GEN_RESULTADOS; }
+function listaStatusAcao(aid){ if(aid===2) return L_STATUS_COB; const c=cfgListaAcao(aid); return (c&&c.status)||[]; }
+async function cvLoadListas(){ try{ const {data}=await sb.from('config_listas').select('chave,valor'); S.listasAcao={}; (data||[]).filter(x=>/^acao_\d+$/.test(x.chave)).forEach(x=>S.listasAcao[x.chave]=x.valor); }catch(_){ S.listasAcao=S.listasAcao||{}; } }
+async function salvarListasAcao(id){
+  const ls=k=>[...new Set((($(`nbl${k}_${id}`)||{}).value||'').split('\n').map(x=>x.trim()).filter(Boolean))];
+  const just=ls('j'), status=ls('s'); if(!just.length) return toast('Coloque pelo menos uma opção de resultado.',true);
+  const bad=status.filter(x=>!L_STATUS_COB.includes(x)); if(bad.length) return toast('Status aceitos: '+L_STATUS_COB.join(', ')+'. Deixe em branco para o sistema deduzir pelo resultado.',true);
+  const {error}=await sb.from('config_listas').upsert({chave:'acao_'+id,valor:{just,status},atualizado_em:new Date().toISOString(),atualizado_por:S.me&&S.me.email},{onConflict:'chave'});
+  if(error) return toast('Erro: '+error.message,true); await cvLoadListas(); render(); toast('Opções salvas.'); }
+async function cvGarantirListas(id){ await cvLoadListas(); if(cfgListaAcao(id)) { const c=cfgListaAcao(id); const novos=listaJustDaBase(id).filter(x=>!c.just.includes(x)); if(!novos.length) return;
+    await sb.from('config_listas').upsert({chave:'acao_'+id,valor:{...c,just:[...c.just,...novos]},atualizado_em:new Date().toISOString(),atualizado_por:S.me&&S.me.email},{onConflict:'chave'}); return cvLoadListas(); }
+  const j=listaJustDaBase(id); await sb.from('config_listas').upsert({chave:'acao_'+id,valor:{just:j.length?j:GEN_RESULTADOS,status:[]},atualizado_em:new Date().toISOString(),atualizado_por:S.me&&S.me.email},{onConflict:'chave'}); return cvLoadListas(); }
+function listaJustDaBase(id){ return [...new Set(S.acao.filter(a=>a.acao_id===id).map(a=>a.status_atuacao).filter(x=>x&&x!=='-'))].sort((a,b)=>a.localeCompare(b,'pt-BR')); }
 function basesNomeadasCard(){
   const cs=(S.acoes||[]).filter(a=>isCustom(a.id)).sort((a,b)=>b.id-a.id);
-  return `<div class="card" style="grid-column:1/-1"><h3>📂 Bases nomeadas · novas ações</h3><p>Dê um nome e anexe a planilha (precisa ter a coluna <b>Matrícula</b> ou <b>NUM_LIGACAO</b>). Ela vira uma nova ação para os executivos, com o mesmo formulário da Ação de Cobrança. O executivo vem da carteira do mês; se a planilha tiver Justificativa, Status ou Retorno, eles entram como a última atuação.</p>
+  return `<div class="card" style="grid-column:1/-1"><h3>📂 Bases nomeadas · novas ações <span class="mat" style="font-weight:400;font-size:11px">versão 17/12 · 12h</span></h3><p>Dê um nome e anexe a planilha (precisa ter a coluna <b>Matrícula</b> ou <b>NUM_LIGACAO</b>). Ela vira uma nova ação para os executivos, com o mesmo formulário da Ação de Cobrança. O executivo vem da carteira do mês; se a planilha tiver Justificativa, Status ou Retorno, eles entram como a última atuação.</p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input id="nbNome" class="sel" style="flex:1;min-width:220px" placeholder="Nome da base · ex.: Cobrança Natal" maxlength="60">
     ${dropBox('upNB','📎 Anexar base (.xlsx)','.xlsx,.xls','upNovaBase')}</div>
     ${cs.length?`<div class="scroll" style="margin-top:12px"><table><thead><tr><th>Nome</th><th class="r">Matrículas</th><th>Última carga</th><th></th></tr></thead><tbody>
@@ -5091,7 +5111,8 @@ function basesNomeadasCard(){
       return `<tr><td><input class="sel" id="nbn_${a.id}" value="${esc(a.nome)}" style="min-width:200px"> ${a.ativa===false?'<span class="oc-tag">🙈 oculta</span>':''}</td><td class="r num">${int(n)}</td><td class="mat">${c?esc(c.arquivo)+' · '+fdt(c.enviado_em):'—'}</td>
       <td style="white-space:nowrap"><button class="btn sec sm" onclick="renomearAcao(${a.id})">✏️ Salvar nome</button>
       <label class="btn sec sm" style="cursor:pointer">🔄 Atualizar base<input type="file" accept=".xlsx,.xls" style="display:none" onchange="upAtualizarBase(${a.id},this.files[0]);this.value=''"></label>
-      <button class="btn sec sm" onclick="zerarAcao(${a.id})">🧹 Zerar</button><button class="btn sec sm" onclick="excluirAcao(${a.id})">🗑 Excluir</button></td></tr>`; }).join('')}
+      <button class="btn sec sm" onclick="zerarAcao(${a.id})">🧹 Zerar</button><button class="btn sec sm" onclick="excluirAcao(${a.id})">🗑 Excluir</button></td></tr>
+      <tr><td colspan="4" style="padding-top:0"><details><summary class="mat" style="cursor:pointer">📝 Opções do formulário desta base</summary><div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px"><div style="flex:1;min-width:240px"><b style="font-size:12px">Resultado da atuação</b> <span class="mat">(uma opção por linha)</span><textarea id="nblj_${a.id}" rows="6" class="sel" style="width:100%">${esc(listaJustAcao(a.id).join('\n'))}</textarea></div><div style="flex:1;min-width:240px"><b style="font-size:12px">Status</b> <span class="mat">(opcional · em branco = o sistema deduz pelo resultado)</span><textarea id="nbls_${a.id}" rows="6" class="sel" style="width:100%" placeholder="${esc(L_STATUS_COB.join('\n'))}">${esc(listaStatusAcao(a.id).join('\n'))}</textarea></div></div><button class="btn sm" style="margin-top:6px" onclick="salvarListasAcao(${a.id})">💾 Salvar opções</button></details></td></tr>`; }).join('')}
     </tbody></table></div>`:''}</div>`;
 }
 async function upNovaBase(file){
@@ -5108,12 +5129,13 @@ async function upNovaBase(file){
     const r=await upCobrancaJust(wb,file,id,nome);
     if(!r||r==='cancel'){ await sb.from('acoes').delete().eq('id',id); await reload('acoes'); cvSyncAcoes(); render();
       if(!r) upMsg(`<div class="msg err">Não encontrei uma aba com a coluna Matrícula ou NUM_LIGACAO.</div>`); return; }
+    await cvGarantirListas(id); render();
     toast(`"${nome}" criada · já aparece no Plano de Atuação`);
   }catch(e){ if(id){ try{ await sb.from('acao_base').delete().eq('acao_id',id); await sb.from('acoes').delete().eq('id',id); await reload('acoes'); }catch(_){} } upMsg(`<div class="msg err">Erro: ${esc(e.message||e)}</div>`); }
 }
 async function upAtualizarBase(id,file){
   if(!file||!S.estrategia) return; const a=(S.acoes||[]).find(x=>x.id===id); if(!a) return;
-  try{ const wb=await readBook(file); const r=await upCobrancaJust(wb,file,id,a.nome); if(!r) upMsg(`<div class="msg err">Não encontrei uma aba com a coluna Matrícula ou NUM_LIGACAO.</div>`); }
+  try{ const wb=await readBook(file); const r=await upCobrancaJust(wb,file,id,a.nome); if(r&&r!=='cancel'){ await cvGarantirListas(id); render(); } if(!r) upMsg(`<div class="msg err">Não encontrei uma aba com a coluna Matrícula ou NUM_LIGACAO.</div>`); }
   catch(e){ upMsg(`<div class="msg err">Erro: ${esc(e.message||e)}</div>`); }
 }
 async function renomearAcao(id){
