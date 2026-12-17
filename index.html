@@ -1004,7 +1004,7 @@ const ICONS={
 };
 const ico = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>`;
 function emPlano(m){ return (S.matsPlano||new Set()).has(m); }
-function render(){
+function render(){ try{ cvSyncAcoes(); }catch(_){}
   destroyCharts();
   S.matsPlano=new Set(S.acao.filter(a=>S.gestao||!(S.acoes||[]).some(x=>x.id===a.acao_id&&x.ativa===false)).map(a=>a.matricula));
   if(!tabsDef().some(t=>t[0]===S.tab)) S.tab=tabsDef()[0][0];
@@ -1060,7 +1060,11 @@ const L_STATUS_LACUNA = ['ENVIADO AO FATURAMENTO','PAGO','DÉBITO AUTOMÁTICO','
   'CONTATO SEM SUCESSO/VISITA','FATURA EM CONTESTAÇÃO','JÁ POSSUI FATURA PARA O MÊS VIGENTE','AGUARDANDO O RETORNO DO CLIENTE','FATURÃO',
   'EM CONTATO COM O CLIENTE, INFORMA QUE O PG JÁ ESTAVA PROGRAMADO'];
 const NOME_ACAO = {1:'Ação 1', 2:'Cobrança', 3:'Lacuna', 4:'Projeção', 5:'Antecipação', 6:'Base de Cobrança', 7:'Atuação Saldo'};
-const ACOES_IDS = [2,3,5]; // em uso desde dez/2026 (1, 4, 6 e 7 encerradas)
+var ACOES_IDS = [2,3,5];
+const isCustom = id => typeof id==='number' && id>=100;
+const isCobLike = id => id===2 || isCustom(id);
+function cvSyncAcoes(){ const cs=(S.acoes||[]).filter(a=>isCustom(a.id)).sort((a,b)=>a.id-b.id); ACOES_IDS=[2,3,5,...cs.map(a=>a.id)];
+  cs.forEach(a=>{ try{ NOME_ACAO[a.id]=a.nome; NOME_ACAO_L[a.id]=a.nome; NOME_ACAO_CTL[a.id]=a.nome; }catch(_){} }); } // em uso desde dez/2026 (1, 4, 6 e 7 encerradas)
 const oculta = id => (S.acoes||[]).find(a=>a.id===id)?.ativa===false;
 const c6 = r => { const o=(r&&r.dados_origem&&r.dados_origem.cob6)||{}; const na=norm(o.check).includes('pagouambas')||o.check2==='NÃO ATUAR'||o.check2==='NADA A COBRAR'; return {...o, naoAtuar:na, check2: na?'NÃO ATUAR':(cobrarDe(o.check)||o.check2)}; };
 const L_MOTIVOS_COB6 = ['A VENCER'];
@@ -1193,12 +1197,14 @@ function cardsAcoes(){
     ${card(5,'Antecipação de Vencimento','Final do mês · o executivo confirma se dá para antecipar o vencimento para '+fdate(dataAlvo(5)).slice(0,5),a5.length,a5.reduce((s,r)=>s+(+r.valor||0),0),`<span class="ap">${a5.length?pct(atu(a5)/a5.length,0):'—'} atuadas · ${int(a5.filter(r=>r.fatura_antecipada==='Sim').length)} antecipadas${barra(atu(a5),a5.length||1,'var(--leaf)')}</span>`)}
     ${card(6,'Base de Cobrança','Referências Outubro e Novembro · quem não pagou · mesma atuação da Ação de Cobrança',a6.length,a6.reduce((s,r)=>s+(+r.valor||0),0),`<span class="ap">${a6.length?pct(atu(a6)/a6.length,0):'—'} atuadas${barra(atu(a6),a6.length||1,'var(--leaf)')}</span>`)}
     ${card(7,'Atuação Saldo','Saldo vencido · atuação própria, independente das outras bases',a7.length,a7.reduce((s,r)=>s+(+r.valor||0),0),`<span class="ap">${a7.length?pct(a7.filter(r=>st7(r)!=='Sem atuação').length/a7.length,0):'—'} atuadas${barra(a7.filter(r=>st7(r)!=='Sem atuação').length,a7.length||1,'var(--leaf)')}</span>`)}
+    ${(S.acoes||[]).filter(a=>isCustom(a.id)).sort((a,b)=>a.id-b.id).map(a=>{ const x=acaoDe(a.id); return card(a.id,esc(a.nome),'Base nomeada'+(a.inicio?' · desde '+fdate(a.inicio):''),x.length,x.reduce((s,r)=>s+(+r.valor||0),0),`<span class="ap">${x.length?pct(atu(x)/x.length,0):'—'} atuadas${barra(atu(x),x.length||1,'var(--leaf)')}</span>`); }).join('')}
   </div>`;
 }
 function viewAcao(){
   const head=`<div class="sec-h"><div><h2>Plano de Atuação</h2><p>Escolha a ação. Se a matrícula estiver em outra ação, a atuação de lá aparece junto.</p></div>
     <div class="acts"><button class="btn sec sm" onclick="exportAcao()">⬇ Exportar Excel</button></div></div>${feriasBanner()}${cardsAcoes()}`;
   if(S.acaoSel===2) return head+ocultaBar(2)+prazoBanner(2,acaoDe(2),r=>!r.status_atuacao)+viewCobranca();
+  if(isCustom(S.acaoSel)) return head+ocultaBar(S.acaoSel)+prazoBanner(S.acaoSel,acaoDe(S.acaoSel),r=>!r.status_atuacao)+viewCobranca();
   if(S.acaoSel===3) return head+ocultaBar(3)+prazoBanner(3,acaoDe(3),r=>!(r.status_atuacao||r.fatura_antecipada))+viewLacuna();
   if(S.acaoSel===4) return head+ocultaBar(4)+prazoBanner(4,acaoDe(4),r=>!r.status_atuacao)+viewProjecao();
   if(S.acaoSel===5) return head+ocultaBar(5)+prazoBanner(5,acaoDe(5),r=>!r.status_atuacao)+viewAntecipacao();
@@ -1251,8 +1257,8 @@ function acaoTable(rows){
 
 /* ---------- Ação de Cobrança ---------- */
 function viewCobranca(){
-  const all=acaoDe(2), rows=acaoFiltrada(), val=a=>a.reduce((s,r)=>s+(+r.valor||0),0);
-  if(!all.length) return `<div class="card empty"><b>Sem base da Ação de Cobrança</b>${S.gestao?'Anexe a base em Gestão › Cargas.':'A gestão ainda não carregou a base.'}</div>`;
+  const AIDV=isCustom(S.acaoSel)?S.acaoSel:2, all=acaoDe(AIDV), rows=acaoFiltrada(), val=a=>a.reduce((s,r)=>s+(+r.valor||0),0);
+  if(!all.length) return `<div class="card empty"><b>Sem base em ${esc(NOME_ACAO_L[AIDV]||'Ação de Cobrança')}</b>${S.gestao?'Anexe a base em Gestão › Cargas.':'A gestão ainda não carregou a base.'}</div>`;
   const comMot=all.filter(r=>r.status_atuacao), hoje=new Date().toISOString().slice(0,10);
   const agend=all.filter(r=>r.data_agendamento&&r.data_agendamento>=hoje), pagos=all.filter(r=>r.status==='Pagamento identificado');
   const mots=[...new Set(all.map(r=>r.status_atuacao).filter(Boolean))].sort();
@@ -1281,13 +1287,13 @@ function cobTable(rows){
   if(!rows.length) return `<div class="card empty"><b>Nenhuma matrícula encontrada</b>Ajuste os filtros acima.</div>`;
   const ge=verExec();
   return `<div class="scroll"><table class="fix"><thead><tr><th>Cliente / matrícula</th>${ge?'<th>Executivo</th>':''}<th>Carteira</th><th>Vencimento</th><th class="r">Valor</th><th class="r">Aging</th><th>Perfil</th>
-    <th>Base</th><th>Status de atuação</th><th>Agendamento</th><th>Observação</th><th>Outras ações</th></tr></thead><tbody>
-    ${rows.map(r=>`<tr><td><div class="fc"><div class="fci"><span class="cli" title="${esc(r.cliente)}">${esc(r.cliente)}</span><span class="mat">${r.matricula}${r.sit_ligacao==='Cortada'?' · <span class="sit-c">Cortada</span>':''}</span></div><button class="btn sm" onclick="openAtuar(2,${r.matricula})">Atuar</button></div></td>${ge?`<td>${pessoa(r.executivo)}</td>`:''}
+    <th>Base</th><th>Justificativa / status</th><th>Previsão pgto</th><th>Retorno do cliente</th><th>Outras ações</th></tr></thead><tbody>
+    ${rows.map(r=>`<tr><td><div class="fc"><div class="fci"><span class="cli" title="${esc(r.cliente)}">${esc(r.cliente)}</span><span class="mat">${r.matricula}${r.sit_ligacao==='Cortada'?' · <span class="sit-c">Cortada</span>':''}</span></div><button class="btn sm" onclick="openAtuar(${isCustom(S.acaoSel)?S.acaoSel:2},${r.matricula})">Atuar</button></div></td>${ge?`<td>${pessoa(r.executivo)}</td>`:''}
       <td>${esc(r.carteira||'—')}</td><td>${fdate(r.vencimento)}</td><td class="r num">${money2(r.valor)}${nFat(r)>1?`<br><span class="mat" title="${esc((r.dados_origem.faturas||[]).map(x=>money2(x.valor)).join(' + '))}">${nFat(r)} faturas</span>`:''}</td><td class="r num">${r.aging!=null?int(r.aging)+' d':'—'}</td>
       <td>${esc(r.perfil_pagamento||'—')}</td>
       <td>${esc((r.base_origem||'—').trim())}</td>
-      <td class="wrap-c">${r.status_atuacao?`<b>${esc(r.status_atuacao)}</b>`:'<span class="pill st-0">Sem atuação</span>'}${!['Não iniciado','Em atuação','Pagamento identificado','Acordo aceito'].includes(r.status)?`<br>${stPill(r.status)}`:''}</td>
-      <td>${fdate(r.data_agendamento)}</td><td class="wrap-c obs-td">${obsCell(r)}</td><td class="wrap-c">${outrasBases(r.matricula,2)}</td></tr>`).join('')}
+      <td class="wrap-c">${r.status_atuacao?`<b>${esc(r.status_atuacao)}</b>`:'<span class="pill st-0">Sem atuação</span>'}${r.estagio?`<br><span class="mat">${esc(r.estagio)}</span>`:''}${!['Não iniciado','Em atuação','Pagamento identificado','Acordo aceito'].includes(r.status)?`<br>${stPill(r.status)}`:''}</td>
+      <td>${fdate(r.prazo_retorno||r.data_agendamento)}</td><td class="wrap-c obs-td">${obsCell(r)}</td><td class="wrap-c">${outrasBases(r.matricula,isCustom(S.acaoSel)?S.acaoSel:2)}</td></tr>`).join('')}
   </tbody></table></div><p class="mat" style="margin-top:8px">${rows.length} matrícula(s)${rows.some(r=>nFat(r)>1)?` · ${int(rows.reduce((s,r)=>s+Math.max(1,nFat(r)),0))} faturas`:''} · ${money2(rows.reduce((s,r)=>s+(+r.valor||0),0))}</p>`;
 }
 
@@ -1525,7 +1531,7 @@ function opts(list,val,blank='—'){ const l=[...list]; if(val&&!l.includes(val)
   return `<option value="">${blank}</option>`+l.map(o=>`<option ${o===val?'selected':''}>${esc(o)}</option>`).join(''); }
 
 function autoStatus(r){
-  if(r.acao_id===2&&r.estagio&&!['Em aprovação','Recuperado','Finalizado'].includes(r.status)){ const e=r.estagio; if(e==='Pago') return 'Pagamento identificado'; if(e==='Promessa de pagamento'||e==='Acordo/parcelamento') return 'Acordo aceito'; return 'Em atuação'; }
+  if(isCobLike(r.acao_id)&&r.estagio&&!['Em aprovação','Recuperado','Finalizado'].includes(r.status)){ const e=r.estagio; if(e==='Pago') return 'Pagamento identificado'; if(e==='Promessa de pagamento'||e==='Acordo/parcelamento') return 'Acordo aceito'; return 'Em atuação'; }
   if(['Em aprovação','Recuperado','Pagamento identificado','Finalizado'].includes(r.status)) return r.status;
   if(r.acao_id===5){ return r.fatura_antecipada==='Sim'?'Fatura antecipada':r.status_atuacao?'Em atuação':r.status; }
   if(r.acao_id===4){ return (r.status_atuacao||r.observacao)?(r.status==='Não iniciado'?'Em atuação':r.status):r.status; }
@@ -1571,7 +1577,7 @@ async function openAtuar(aid,mat){
     ? [['Sup',r.carteira],['Pagamento',pgtoLbl(s7(r).status_pgto)],['Saldo vencido',money2(r.valor)],['Notas vencidas',s7(r).notas],['Venc. mais antigo',fdate(r.vencimento)],['Obs. da base',s7(r).obs]]
     : cb6
     ? [['Referência',r.base_origem],['Check · status atual',c6(r).check],['Check 2 · o executivo deverá fazer',c6(r).check2],['Vencimento',fdate(r.vencimento)],['Débito',money2(r.valor)],['Carteira',r.carteira],['Diretoria',r.regiao]]
-    : aid===2
+    : isCobLike(aid)
     ? [['Categoria',r.utilizacao||r.carteira],['SUP',r.regiao],['Curva',r.curva],['Saldo vencido',money2(r.valor)],['Qtd contas vencidas',r.dados_origem?.qtd_contas],['Aging',r.aging!=null?r.aging+' dias':null],['Faixa de aging',r.dados_origem?.faixa_aging],['Último pagamento',r.dados_origem?.ultimo_pag]]
     : cob
     ? [['Carteira',r.carteira],['Vencimento',fdate(r.vencimento)],['Valor',money2(r.valor)],['Aging',r.aging!=null?r.aging+' dias':null],['Perfil de pagamento',r.perfil_pagamento],['Base',r.base_origem],['Situação',r.sit_ligacao],['Diretoria',r.regiao],['Pagou no mês',r.pagou_mes]]
@@ -1597,7 +1603,7 @@ async function openAtuar(aid,mat){
         <div class="fld full"><label>Status de atuação</label><select id="a_mot" onchange="$('a_nvW').style.display=this.value==='A VENCER'?'':'none'">${opts([...L_MOTIVOS_COB6,...L_MOTIVOS_COB],r.status_atuacao)}</select></div>
         <div class="fld full" id="a_nvW" style="display:${r.status_atuacao==='A VENCER'?'':'none'}"><label>Data de vencimento <span style="color:var(--rose)">*</span></label><input type="date" id="a_nv" value="${r.status_atuacao==='A VENCER'&&r.novo_vencimento||''}"><span class="help">A fatura ainda não venceu: informe quando vence.</span></div>
         <div class="fld"><label>Data de agendamento</label><input type="date" id="a_ag" value="${r.data_agendamento||''}"></div>`
-    : aid===2 ? `
+    : isCobLike(aid) ? `
         <div class="fld"><label>Data da cobrança</label><input type="date" id="a_dc" value="${new Date().toISOString().slice(0,10)}"></div>
         <div class="fld"><label>Equipe</label><select id="a_eq">${opts(['Privado','Público'],r.dados_origem?.equipe||'Privado')}</select></div>
         <div class="fld full"><label>Justificativa <span style="color:var(--rose)">*</span></label><select id="a_ju">${opts([...new Set([...L_JUST_COB,...(r.status_atuacao&&!L_JUST_COB.includes(r.status_atuacao)?[r.status_atuacao]:[])])],r.status_atuacao)}</select></div>
@@ -1627,7 +1633,7 @@ async function openAtuar(aid,mat){
       <div class="fgrid">${campos}
         <div class="fld"><label>Status</label><select id="a_st"><option value="__auto">Automático (pela plataforma) · atual: ${esc(r.status)}</option>${STATUS.map(s=>`<option>${s[0]}</option>`).join('')}</select>
           <span class="help">Deixe em "Automático" para a plataforma definir o status pelas informações preenchidas.</span></div>
-        <div class="fld full"><label>${sl7?(esteiraAtiva()?'Situação · contextualize o caso':'Situação · detalhe a situação da matrícula')+' <span style="color:var(--rose)">*</span>':cob?(aid===2?'Retorno do cliente':'Observação')+' <span style="color:var(--rose)">*</span>':'Observação'}</label><textarea id="a_obs" rows="3" placeholder="${sl7?'Ex.: Falei com o síndico, ficou de pagar a fatura de outubro até 28/11 por PIX.':''}">${esc(r.observacao||(o7&&!r.observacao?o7.observacao||'':''))}</textarea></div>
+        <div class="fld full"><label>${sl7?(esteiraAtiva()?'Situação · contextualize o caso':'Situação · detalhe a situação da matrícula')+' <span style="color:var(--rose)">*</span>':cob?(isCobLike(aid)?'Retorno do cliente':'Observação')+' <span style="color:var(--rose)">*</span>':'Observação'}</label><textarea id="a_obs" rows="3" placeholder="${sl7?'Ex.: Falei com o síndico, ficou de pagar a fatura de outubro até 28/11 por PIX.':''}">${esc(r.observacao||(o7&&!r.observacao?o7.observacao||'':''))}</textarea></div>
       </div>
       ${rec.length?`<div class="msg info">Recuperação registrada: ${rec.map(x=>`${x.status} em ${fdate(x.criado_em)}`).join(' · ')}</div>`:''}
       <h3 style="font-family:var(--font-display);font-size:14.5px;margin:6px 0 8px">Histórico</h3>
@@ -1668,7 +1674,7 @@ async function saveAtuar(aid,mat){
     return gravarAtuacao(aid,mat,r,upd3);
   }
   if(ACOES_ESTEIRA.includes(aid)){ const x=esteiraLer(aid); if(x.erro){ toast(x.erro,true); $(x.el)&&$(x.el).focus(); return; } return gravarAtuacao(aid,mat,r,x.upd); }
-  if(aid===2){
+  if(isCobLike(aid)){
     if(!v('a_ju')){ toast('Escolha a justificativa.',true); $('a_ju').focus(); return; }
     if(!v('a_sc')){ toast('Escolha o status da cobrança.',true); $('a_sc').focus(); return; }
     if(!(v('a_obs')||'').trim()){ toast('Descreva o retorno do cliente.',true); $('a_obs').focus(); return; }
@@ -1706,7 +1712,7 @@ function exportAcao(){
     out=rows.map(r=>({Matrícula:r.matricula,Cliente:r.cliente,Executivo:r.executivo,Carteira:r.carteira,'Vencimento original':r.vencimento,'Valor da fatura':+r.valor||0,'Perfil do cliente':perfilDe(r.matricula,r),'Fatura antecipada':r.fatura_antecipada,'Pode antecipar?':r.pode_antecipar||'','Antecipar para':r.data_antecipar?fdate(r.data_antecipar):'','Novo vencimento':r.novo_vencimento,Status:r.status_atuacao,'O.S. de faturamento':r.os,Observação:r.observacao,'Status geral':r.status,'Outras ações':ob(r.matricula),'Atualizado em':fdt(r.atualizado_em)})); }
   else if(S.acaoSel==='saldo'){ nome='Saldo_de_Contas';
     out=rows.map(r=>({Matrícula:r.matricula,Cliente:r.cliente,Executivo:r.executivo,Carteira:r.carteira,'Saldo vencido':+r.saldo_vencido||0,'Notas vencidas':r.notas_vencidas,'Vencimento mais antigo':r.venc_mais_antigo,'Tipo de fatura':r.tipo_boleto,Aging:r.aging,Faixa:r.faixa,Diretoria:r.diretoria,Perfil:r.perfil,Classificação:r.classificacao,Situação:r.situacao,'Atuação em outras bases':ob(r.matricula)})); }
-  else if(S.acaoSel===2){ nome='Acao_de_Cobranca';
+  else if(isCobLike(S.acaoSel)){ nome=S.acaoSel===2?'Acao_de_Cobranca':String(NOME_ACAO_L[S.acaoSel]||'Acao').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'_');
     out=rows.map(r=>({'DATA AÇÃO':r.data_acao?fdate(r.data_acao):'',NUM_LIGACAO:r.matricula,NOM_CLIENTE:r.cliente,CATEGORIA:r.utilizacao||'','QTD CONTAS VENCIDAS':r.dados_origem?.qtd_contas??'',SALDO_VENCIDO_TOTAL:+r.valor||0,'AGING DÉBITO':r.aging??'','CLASSIFIC AGING':r.dados_origem?.faixa_aging||'',DATA_VENC:r.vencimento?fdate(r.vencimento):'','SUP ATUAL':r.regiao||'',CURVA:r.curva||'',
       'DATA COBRANÇA':r.data_acao?fdate(r.data_acao):'',EQUIPE:r.dados_origem?.equipe||'',JUSTIFICATIVA:r.status_atuacao||'',STATUS:r.estagio||'','RETORNO DO CLIENTE':r.observacao||'','PREVISÃO DE PAGAMENTO':r.prazo_retorno?fdate(r.prazo_retorno):'','PRÓXIMA AÇÃO':r.plano_acao||'',EXECUTIVO:r.executivo,'Status na plataforma':r.status,'Atualizado em':fdt(r.atualizado_em)})); }
   else { nome='Acao1';
@@ -2808,7 +2814,7 @@ function exportRepetidas(){
 function viewGerencial(){
   const a1=acaoDe(1), a2=acaoDe(2), a3=acaoDe(3), a4=acaoDe(4), a5=acaoDe(5), a6=acaoDe(6), a7=acaoDe(7);
   const B=[[1,'Ação 1 · Recuperação + TOP 100',a1,'saldo vencido'],[2,'Ação de Cobrança',a2,'em aberto'],[3,'Lacuna de Vencimento',a3,'em faturas'],[4,'Projeção de Leitura',a4,'de Δ projetado'],[5,'Antecipação de Vencimento',a5,'faturados'],[6,'Base de Cobrança',a6,'em débito'],[7,'Atuação Saldo',a7,'saldo vencido']].filter(b=>b[0]<4||b[2].length);
-  B.splice(0,B.length,...[[2,'Ação de Cobrança',a2,'em aberto'],[3,'Lacuna de Vencimento',a3,'em faturas'],[5,'Antecipação de Vencimento',a5,'faturados']].filter(b=>ACOES_IDS.includes(b[0])));
+  B.splice(0,B.length,...[[2,'Ação de Cobrança',a2,'em aberto'],[3,'Lacuna de Vencimento',a3,'em faturas'],[5,'Antecipação de Vencimento',a5,'faturados'],...(S.acoes||[]).filter(a=>isCustom(a.id)).map(a=>[a.id,a.nome,acaoDe(a.id),'em aberto'])].filter(b=>ACOES_IDS.includes(b[0])));
   const cardBase=([id,nome,rows,lbl])=>{ const R=resumoBase(rows), p=R.n?R.at/R.n:0;
     const extra = id===2 ? [...new Set(rows.map(r=>(r.base_origem||'').trim()).filter(Boolean))].map(b=>{ const x=rows.filter(r=>(r.base_origem||'').trim()===b); return `${esc(b)}: ${x.length}`; }).join(' · ')
                : id===3 ? `${int(rows.filter(r=>r.fatura_antecipada==='Sim').length)} faturas antecipadas · ${money(rows.filter(r=>r.fatura_antecipada==='Sim').reduce((s,r)=>s+(+r.valor||0),0))}`
@@ -4698,8 +4704,9 @@ function cargasHTML(){
     <div class="card"><h3>2 · Base Procx (Acomp Carteiras)</h3><p>Planilha com as abas <b>Faturamento</b>, <b>Arrecadação</b> e <b>Consumo</b>. A plataforma cruza pela matrícula com a carteira do mês para saber de qual executivo é cada fatura e pagamento.</p>
       ${dropBox('upCart','📎 Anexar base Procx (.xlsx)','.xlsx,.xls','upArquivo')}
       <p class="mat" style="margin-top:8px">${ultCarga('procx')}</p></div>
+    ${S.estrategia?basesNomeadasCard():''}
     <div class="card"><h3>Ação de Cobrança</h3><p>Planilha <b>Controle de Justificativas de Não Pagamento</b>: a aba <b>Registro diário</b> é a base da ação. Cada matrícula entra com o último retorno registrado (justificativa, status, retorno, previsão e próxima ação) e as cobranças anteriores ficam no histórico. O executivo vem da carteira do mês. Atuações já feitas na plataforma são mantidas; matrículas que saíram e nunca foram atuadas são retiradas.</p>
-      ${dropBox('upCob','📎 Anexar Ação de Cobrança (.xlsx)','.xlsx,.xls','upCobranca')}
+      ${dropBox('upCob','📎 Anexar Ação de Cobrança (.xlsx)','.xlsx,.xls','upCobranca')}${S.estrategia&&acaoDe(2).length?`<button class="btn sec sm" style="margin-top:8px" onclick="zerarAcao(2)">🧹 Zerar base (${int(acaoDe(2).length)} matrículas)</button>`:''}
       <p class="mat" style="margin-top:8px">${ultCarga('acao_cobranca')}</p></div>
     <div class="card"><h3>Base de Cobrança · Out/Nov</h3><p>Planilha com as abas <b>Out</b> e <b>Nov</b> (Matrícula, Cliente, check, Débito, Venc, Ação 1…5). Outubro entra inteira ("Pagou ambas" aparece como não atuar); de Novembro só as sem pagamento. Quem saiu da base e não tem atuação é retirado; atuações nunca se perdem.</p>
       ${dropBox('upBC','📎 Anexar Base de Cobrança (.xlsx)','.xlsx,.xls','upBaseCob')}<p class="mat" style="margin-top:8px">${ultCarga('base_cobranca')}</p></div>
@@ -5073,8 +5080,66 @@ async function upLacuna(file){
   }catch(e){ upMsg(`<div class="msg err">Erro: ${esc(e.message||e)}</div>`); }
 }
 /* ---------- Ação de Cobrança ---------- */
-async function upCobrancaJust(wb,file){
-  const sn=wb.SheetNames.find(n=>/registro/i.test(n)); if(!sn) return false;
+function basesNomeadasCard(){
+  const cs=(S.acoes||[]).filter(a=>isCustom(a.id)).sort((a,b)=>b.id-a.id);
+  return `<div class="card" style="grid-column:1/-1"><h3>📂 Bases nomeadas · novas ações</h3><p>Dê um nome e anexe a planilha (precisa ter a coluna <b>Matrícula</b> ou <b>NUM_LIGACAO</b>). Ela vira uma nova ação para os executivos, com o mesmo formulário da Ação de Cobrança. O executivo vem da carteira do mês; se a planilha tiver Justificativa, Status ou Retorno, eles entram como a última atuação.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input id="nbNome" class="sel" style="flex:1;min-width:220px" placeholder="Nome da base · ex.: Cobrança Natal" maxlength="60">
+    ${dropBox('upNB','📎 Anexar base (.xlsx)','.xlsx,.xls','upNovaBase')}</div>
+    ${cs.length?`<div class="scroll" style="margin-top:12px"><table><thead><tr><th>Nome</th><th class="r">Matrículas</th><th>Última carga</th><th></th></tr></thead><tbody>
+    ${cs.map(a=>{ const n=S.acao.filter(r=>r.acao_id===a.id).length, c=(S.cargas||[]).filter(x=>x.tipo==='acao_'+a.id).sort((x,y)=>String(y.enviado_em).localeCompare(String(x.enviado_em)))[0];
+      return `<tr><td><input class="sel" id="nbn_${a.id}" value="${esc(a.nome)}" style="min-width:200px"> ${a.ativa===false?'<span class="oc-tag">🙈 oculta</span>':''}</td><td class="r num">${int(n)}</td><td class="mat">${c?esc(c.arquivo)+' · '+fdt(c.enviado_em):'—'}</td>
+      <td style="white-space:nowrap"><button class="btn sec sm" onclick="renomearAcao(${a.id})">✏️ Salvar nome</button>
+      <label class="btn sec sm" style="cursor:pointer">🔄 Atualizar base<input type="file" accept=".xlsx,.xls" style="display:none" onchange="upAtualizarBase(${a.id},this.files[0]);this.value=''"></label>
+      <button class="btn sec sm" onclick="zerarAcao(${a.id})">🧹 Zerar</button><button class="btn sec sm" onclick="excluirAcao(${a.id})">🗑 Excluir</button></td></tr>`; }).join('')}
+    </tbody></table></div>`:''}</div>`;
+}
+async function upNovaBase(file){
+  if(!file) return; if(!S.estrategia) return toast('Só a Estratégia sobe bases nomeadas.',true);
+  const nome=(($('nbNome')||{}).value||'').trim();
+  if(!nome){ toast('Dê um nome para a base antes de anexar.',true); $('nbNome')&&$('nbNome').focus(); return; }
+  if((S.acoes||[]).some(a=>norm(a.nome)===norm(nome))) return toast('Já existe uma ação com esse nome.',true);
+  let id=null;
+  try{
+    const wb=await readBook(file);
+    id=Math.max(99,...(S.acoes||[]).map(a=>+a.id||0))+1;
+    const {error}=await sb.from('acoes').insert({id,nome,inicio:new Date().toISOString().slice(0,10),ativa:true}); if(error) throw error;
+    await reload('acoes'); cvSyncAcoes();
+    const r=await upCobrancaJust(wb,file,id,nome);
+    if(!r||r==='cancel'){ await sb.from('acoes').delete().eq('id',id); await reload('acoes'); cvSyncAcoes(); render();
+      if(!r) upMsg(`<div class="msg err">Não encontrei uma aba com a coluna Matrícula ou NUM_LIGACAO.</div>`); return; }
+    toast(`"${nome}" criada · já aparece no Plano de Atuação`);
+  }catch(e){ if(id){ try{ await sb.from('acao_base').delete().eq('acao_id',id); await sb.from('acoes').delete().eq('id',id); await reload('acoes'); }catch(_){} } upMsg(`<div class="msg err">Erro: ${esc(e.message||e)}</div>`); }
+}
+async function upAtualizarBase(id,file){
+  if(!file||!S.estrategia) return; const a=(S.acoes||[]).find(x=>x.id===id); if(!a) return;
+  try{ const wb=await readBook(file); const r=await upCobrancaJust(wb,file,id,a.nome); if(!r) upMsg(`<div class="msg err">Não encontrei uma aba com a coluna Matrícula ou NUM_LIGACAO.</div>`); }
+  catch(e){ upMsg(`<div class="msg err">Erro: ${esc(e.message||e)}</div>`); }
+}
+async function renomearAcao(id){
+  const nome=(($('nbn_'+id)||{}).value||'').trim(); if(!nome) return toast('O nome não pode ficar vazio.',true);
+  if((S.acoes||[]).some(a=>a.id!==id&&norm(a.nome)===norm(nome))) return toast('Já existe uma ação com esse nome.',true);
+  const {error}=await sb.from('acoes').update({nome}).eq('id',id); if(error) return toast('Erro: '+error.message,true);
+  await sb.from('acao_base').update({base_origem:nome}).eq('acao_id',id);
+  await Promise.all([reload('acoes'),reload('acao')]); cvSyncAcoes(); render(); toast('Nome atualizado.');
+}
+async function zerarAcao(id){
+  if(!S.estrategia) return; const n=S.acao.filter(a=>a.acao_id===id).length, nome=NOME_ACAO_L[id]||'a ação';
+  if(!await cvConfirm(`Zerar "${nome}"?\n\n${int(n)} matrícula(s) e as atuações delas saem da plataforma. Não dá para desfazer (o histórico de alterações fica guardado).`)) return;
+  const {error}=await sb.from('acao_base').delete().eq('acao_id',id); if(error) return toast('Erro: '+error.message,true);
+  try{ await sb.from('cargas').delete().eq('tipo',id===2?'acao_cobranca':'acao_'+id); }catch(_){}
+  await Promise.all([reload('acao'),reload('cargas')]); render(); toast(`"${nome}" zerada.`);
+}
+async function excluirAcao(id){
+  if(!S.estrategia||!isCustom(id)) return; const n=S.acao.filter(a=>a.acao_id===id).length, nome=NOME_ACAO_L[id];
+  if(!await cvConfirm(`Excluir a ação "${nome}"?\n\nEla some do Plano de Atuação e ${int(n)} matrícula(s) com as atuações são apagadas. Não dá para desfazer.`)) return;
+  const {error}=await sb.from('acao_base').delete().eq('acao_id',id); if(error) return toast('Erro: '+error.message,true);
+  try{ await sb.from('cargas').delete().eq('tipo','acao_'+id); }catch(_){}
+  const r2=await sb.from('acoes').delete().eq('id',id); if(r2.error) return toast('Erro: '+r2.error.message,true);
+  if(S.acaoSel===id) S.acaoSel=2; await Promise.all([reload('acoes'),reload('acao'),reload('cargas')]); cvSyncAcoes(); render(); toast(`"${nome}" excluída.`);
+}
+async function upCobrancaJust(wb,file,AID=2,NOMEA='Ação de Cobrança'){
+  const temMat=n=>{ const a=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null,sheetRows:15}); return a.some(r=>(r||[]).some(c=>['matricula','numligacao','ligacao'].includes(norm(c)))); };
+  const sn=wb.SheetNames.find(n=>/registro/i.test(n))||(AID!==2?wb.SheetNames.find(temMat):null); if(!sn) return false;
   const txt=v=>v==null||v===''||v==='#N/A'||String(v).trim()==='-'?null:String(v).trim();
   const ler=(nome,chave)=>{ const ws=wb.Sheets[nome]; let mr=0,mc=0; for(const k in ws){ if(k[0]==='!') continue; const c=XLSX.utils.decode_cell(k); if(c.r>mr) mr=c.r; if(c.c>mc) mc=c.c; }
     const A=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null,blankrows:false,range:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:mr,c:mc}})});
@@ -5088,20 +5153,20 @@ async function upCobrancaJust(wb,file){
   const gb=(r,k)=>ib[k]>=0?r[ib[k]]:null;
   // Registro diário = histórico das cobranças já feitas
   const reg=new Map(), regInfo=new Map(); const rn=sn;
-  { const R=ler(rn,['numligacao','matricula']); if(!R) throw new Error(`Na aba ${sn} não encontrei a coluna NUM_LIGACAO.`); { const c=k=>colIdx(R.head,k);
-    const ir={da:c(['dataacao']),m:c(['numligacao','matricula']),cli:c(['nomcliente','cliente']),cat:c(['categoria']),qtd:c(['qtdcontasvencidas']),sal:c(['saldovencidototal','saldovencido']),ag:c(['agingdebito','aging']),fx:c(['classificaging']),
+  { const R=ler(rn,['numligacao','matricula','ligacao']); if(!R) throw new Error(`Na aba ${sn} não encontrei a coluna NUM_LIGACAO.`); { const c=k=>colIdx(R.head,k);
+    const ir={da:c(['dataacao']),m:c(['numligacao','matricula','ligacao']),cli:c(['nomcliente','cliente','nomedocliente','razaosocial']),cat:c(['categoria']),qtd:c(['qtdcontasvencidas']),sal:c(['saldovencidototal','saldovencido','saldovencidors','valor','debito','saldo']),ag:c(['agingdebito','aging']),fx:c(['classificaging']),
       sup:c(['supatual','superintendencia']),cur:c(['curva']),dc:c(['datacobranca']),dv:c(['datavenc']),up:c(['ultimomespagclassif']),eq:c(['equipe']),ju:c(['justificativa']),st:c(['status']),ret:c(['retornodocliente']),pr:c(['previsaodepagamento']),px:c(['proximaacao']),ex:c(['executivo'])};
     const g=(r,k)=>ir[k]>=0?r[ir[k]]:null;
     R.rows.forEach(r=>{ const m=toMat(g(r,'m')); if(!m) return;
       const x={data:toISO(g(r,'dc'))||toISO(g(r,'da')),just:txt(g(r,'ju')),status:txt(g(r,'st')),ret:txt(g(r,'ret')),prev:toISO(g(r,'pr')),prox:txt(g(r,'px')),exec:txt(g(r,'ex')),equipe:txt(g(r,'eq'))};
-      if(!x.status&&!x.just&&!x.ret) return; (reg.get(m)||reg.set(m,[]).get(m)).push(x);
+      if(x.status||x.just||x.ret) (reg.get(m)||reg.set(m,[]).get(m)).push(x);
       const ant=regInfo.get(m), dt=x.data||''; if(!ant||dt>=ant._dt) regInfo.set(m,{_dt:dt,cliente:txt(g(r,'cli')),categoria:txt(g(r,'cat')),saldo:toNum(g(r,'sal')),aging:toNum(g(r,'ag')),qtd:toNum(g(r,'qtd')),faixa:txt(g(r,'fx')),sup:txt(g(r,'sup')),curva:txt(g(r,'cur')),venc:toISO(g(r,'dv')),ultimo:g(r,'up')}); });
     reg.forEach(l=>l.sort((a,b)=>String(b.data||'').localeCompare(String(a.data||'')))); } }
   const baseRows=B.rows.filter(r=>toMat(gb(r,'m')));
-  const mats=[...new Set([...baseRows.map(r=>toMat(gb(r,'m'))),...reg.keys()])];
+  const mats=[...new Set([...baseRows.map(r=>toMat(gb(r,'m'))),...regInfo.keys()])];
   // dono da matrícula = carteira do mês
   const execCart={}; for(let i=0;i<mats.length;i+=200){ const {data}=await sb.from('carteira_base').select('matricula,executivo').in('matricula',mats.slice(i,i+200)); (data||[]).forEach(x=>{ if(x.executivo) execCart[x.matricula]=x.executivo; }); }
-  const exist=Object.fromEntries(S.acao.filter(a=>a.acao_id===2).map(a=>[a.matricula,a]));
+  const exist=Object.fromEntries(S.acao.filter(a=>a.acao_id===AID).map(a=>[a.matricula,a]));
   const atuado=e=>!!(e&&(e.status_atuacao||e.estagio||e.observacao||e.status!=='Não iniciado'));
   const byMat=new Map(baseRows.map(r=>[toMat(gb(r,'m')),r]));
   let semExec=0;
@@ -5109,11 +5174,11 @@ async function upCobrancaJust(wb,file){
     const ex=execCart[m]||(r&&txt(gb(r,'ex')))||(ult&&ult.exec)||e?.executivo||null; if(!ex) semExec++;
     const doArq=r&&(txt(gb(r,'st'))||txt(gb(r,'ju'))||txt(gb(r,'ret')))?{just:txt(gb(r,'ju')),status:txt(gb(r,'st')),ret:txt(gb(r,'ret')),prev:toISO(gb(r,'pr')),prox:txt(gb(r,'px')),data:toISO(gb(r,'dc')),equipe:txt(gb(r,'eq'))}:null;
     const at=doArq||ult||null;
-    const o={acao_id:2,matricula:m,executivo:ex,
+    const o={acao_id:AID,matricula:m,executivo:ex,
       cliente:(r&&txt(gb(r,'cli')))||ri.cliente||e?.cliente||null, regiao:(r&&txt(gb(r,'sup')))||ri.sup||e?.regiao||null,
       utilizacao:(r&&txt(gb(r,'cat')))||ri.categoria||e?.utilizacao||null, carteira:'GC PRIVADO', curva:(r&&txt(gb(r,'cur')))||ri.curva||e?.curva||null,
       valor:r?toNum(gb(r,'sal')):(ri.saldo??e?.valor??null), saldo_vencido:r?toNum(gb(r,'sal')):(ri.saldo??e?.saldo_vencido??null), aging:r?toNum(gb(r,'ag')):(ri.aging??e?.aging??null),
-      base_origem:'Registro diário', vencimento:ri.venc||e?.vencimento||null,
+      base_origem:AID===2?'Registro diário':NOMEA, vencimento:ri.venc||e?.vencimento||null,
       dados_origem:{...(e?.dados_origem||{}),chave:r?txt(gb(r,'ch')):(e?.dados_origem?.chave||null),qtd_contas:r?toNum(gb(r,'qtd')):(ri.qtd??null),faixa_aging:r?txt(gb(r,'fx')):(ri.faixa||null),
         ultimo_pag:r?txt(gb(r,'up')):(ri.ultimo!=null&&ri.ultimo!==''?(typeof ri.ultimo==='number'?(toISO(ri.ultimo)||'').slice(0,7).split('-').reverse().join('/'):String(ri.ultimo)):(e?.dados_origem?.ultimo_pag||null)),cadastro:r?txt(gb(r,'cad')):null,equipe:e?.dados_origem?.equipe||at?.equipe||'Privado',registro:(()=>{ const k=x=>[x.data,x.status,x.just,x.ret].join('|'), ks=new Set(h.map(k)); return [...h,...(e?.dados_origem?.registro||[]).filter(x=>!ks.has(k(x)))].sort((a,b)=>String(b.data||'').localeCompare(String(a.data||''))); })()}};
     if(atuado(e)){ Object.assign(o,{status:e.status,status_origem:e.status_origem}); }
@@ -5123,15 +5188,15 @@ async function upCobrancaJust(wb,file){
     return o; });
   const naoVieram=Object.values(exist).filter(a=>!mats.includes(a.matricula));
   let remover=naoVieram.filter(a=>!atuado(a));
-  if(remover.length && !await cvConfirm(`${remover.length} matrícula(s) que já estavam na Ação de Cobrança NÃO vieram nesta planilha e nunca foram atuadas.\n\nOK = retirar essas matrículas\nCancelar = manter todas (só acrescentar)`)) remover=[];
+  if(remover.length && !await cvConfirm(`${remover.length} matrícula(s) que já estavam em ${NOMEA} NÃO vieram nesta planilha e nunca foram atuadas.\n\nOK = retirar essas matrículas\nCancelar = manter todas (só acrescentar)`)) remover=[];
   const qtdNovas=novos.filter(n=>!exist[n.matricula]).length, soReg=novos.filter(n=>!byMat.has(n.matricula)).length, comHist=novos.filter(n=>(n.dados_origem.registro||[]).length).length;
-  if(!await cvConfirm(`Planilha de Justificativas · Ação de Cobrança (aba ${sn})\n\n• ${int(novos.length)} matrículas cobradas\n• ${int(reg.size?[...reg.values()].reduce((s,l)=>s+l.length,0):0)} registros de cobrança no histórico\n• ${int(qtdNovas)} novas na plataforma${remover.length?`\n• ${remover.length} serão retiradas (saíram e nunca foram atuadas)`:''}${semExec?`\n\n⚠ ${semExec} sem executivo na carteira do mês.`:''}\n\nAs atuações já feitas na plataforma são mantidas. Gravar?`)) return true;
-  prog('Gravando Ação de Cobrança…',0);
-  await sb.from('acoes').upsert({id:2,nome:'Ação de Cobrança',inicio:new Date().toISOString().slice(0,10)},{onConflict:'id',ignoreDuplicates:true});
-  for(let i=0;i<novos.length;i+=300){ const {error}=await sb.from('acao_base').upsert(novos.slice(i,i+300),{onConflict:'acao_id,matricula'}); if(error) throw error; prog('Gravando Ação de Cobrança…',Math.min(i+300,novos.length)/novos.length); }
-  for(let i=0;i<remover.length;i+=200){ const {error}=await sb.from('acao_base').delete().eq('acao_id',2).in('matricula',remover.slice(i,i+200).map(r=>r.matricula)); if(error) throw error; }
-  await sb.from('cargas').insert({tipo:'acao_cobranca',competencia:nowComp(),arquivo:file.name,linhas:novos.length,detalhe:{novas:qtdNovas,retiradas:remover.length,registro:soReg,formato:'justificativas'}});
-  upMsg(`<div class="msg ok">Ação de Cobrança atualizada pela planilha de justificativas · ${int(novos.length)} matrículas (${int(qtdNovas)} novas${remover.length?`, ${remover.length} retiradas`:''}). Atuações já registradas foram mantidas.</div>`);
+  if(!await cvConfirm(`${AID===2?'Planilha de Justificativas · Ação de Cobrança':NOMEA} (aba ${sn})\n\n• ${int(novos.length)} matrículas cobradas\n• ${int(reg.size?[...reg.values()].reduce((s,l)=>s+l.length,0):0)} registros de cobrança no histórico\n• ${int(qtdNovas)} novas na plataforma${remover.length?`\n• ${remover.length} serão retiradas (saíram e nunca foram atuadas)`:''}${semExec?`\n\n⚠ ${semExec} sem executivo na carteira do mês.`:''}\n\nAs atuações já feitas na plataforma são mantidas. Gravar?`)) return 'cancel';
+  prog('Gravando '+NOMEA+'…',0);
+  if(AID===2) await sb.from('acoes').upsert({id:2,nome:'Ação de Cobrança',inicio:new Date().toISOString().slice(0,10)},{onConflict:'id',ignoreDuplicates:true});
+  for(let i=0;i<novos.length;i+=300){ const {error}=await sb.from('acao_base').upsert(novos.slice(i,i+300),{onConflict:'acao_id,matricula'}); if(error) throw error; prog('Gravando '+NOMEA+'…',Math.min(i+300,novos.length)/novos.length); }
+  for(let i=0;i<remover.length;i+=200){ const {error}=await sb.from('acao_base').delete().eq('acao_id',AID).in('matricula',remover.slice(i,i+200).map(r=>r.matricula)); if(error) throw error; }
+  await sb.from('cargas').insert({tipo:AID===2?'acao_cobranca':'acao_'+AID,competencia:nowComp(),arquivo:file.name,linhas:novos.length,detalhe:{novas:qtdNovas,retiradas:remover.length,registro:soReg,formato:'justificativas',acao:NOMEA}});
+  upMsg(`<div class="msg ok">${esc(NOMEA)} atualizada · ${int(novos.length)} matrículas (${int(qtdNovas)} novas${remover.length?`, ${remover.length} retiradas`:''}). Atuações já registradas foram mantidas.</div>`);
   await Promise.all([reload('acao'),reload('cargas')]); render(); return true;
 }
 async function upCobranca(file){
