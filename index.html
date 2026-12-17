@@ -5103,7 +5103,7 @@ async function cvGarantirListas(id){ await cvLoadListas(); if(cfgListaAcao(id)) 
 function listaJustDaBase(id){ return [...new Set(S.acao.filter(a=>a.acao_id===id).map(a=>a.status_atuacao).filter(x=>x&&x!=='-'))].sort((a,b)=>a.localeCompare(b,'pt-BR')); }
 function basesNomeadasCard(){
   const cs=(S.acoes||[]).filter(a=>isCustom(a.id)).sort((a,b)=>b.id-a.id);
-  return `<div class="card" style="grid-column:1/-1"><h3>📂 Bases nomeadas · novas ações <span class="mat" style="font-weight:400;font-size:11px">versão 17/12 · 12h</span></h3><p>Dê um nome e anexe a planilha (precisa ter a coluna <b>Matrícula</b> ou <b>NUM_LIGACAO</b>). Ela vira uma nova ação para os executivos, com o mesmo formulário da Ação de Cobrança. O executivo vem da carteira do mês; se a planilha tiver Justificativa, Status ou Retorno, eles entram como a última atuação.</p>
+  return `<div class="card" style="grid-column:1/-1"><h3>📂 Bases nomeadas · novas ações <span class="mat" style="font-weight:400;font-size:11px">versão 17/12 · 14h</span></h3><p>Dê um nome e anexe a planilha (precisa ter a coluna <b>Matrícula</b> ou <b>NUM_LIGACAO</b>). Ela vira uma nova ação para os executivos, com o mesmo formulário da Ação de Cobrança. O executivo vem da carteira do mês; se a planilha tiver Justificativa, Status ou Retorno, eles entram como a última atuação.</p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input id="nbNome" class="sel" style="flex:1;min-width:220px" placeholder="Nome da base · ex.: Cobrança Natal" maxlength="60">
     ${dropBox('upNB','📎 Anexar base (.xlsx)','.xlsx,.xls','upNovaBase')}</div>
     ${cs.length?`<div class="scroll" style="margin-top:12px"><table><thead><tr><th>Nome</th><th class="r">Matrículas</th><th>Última carga</th><th></th></tr></thead><tbody>
@@ -5207,9 +5207,9 @@ async function upCobrancaJust(wb,file,AID=2,NOMEA='Ação de Cobrança'){
       base_origem:AID===2?'Registro diário':NOMEA, vencimento:ri.venc||e?.vencimento||null,
       dados_origem:{...(e?.dados_origem||{}),chave:r?txt(gb(r,'ch')):(e?.dados_origem?.chave||null),qtd_contas:r?toNum(gb(r,'qtd')):(ri.qtd??null),faixa_aging:r?txt(gb(r,'fx')):(ri.faixa||null),
         ultimo_pag:r?txt(gb(r,'up')):(ri.ultimo!=null&&ri.ultimo!==''?(typeof ri.ultimo==='number'?(toISO(ri.ultimo)||'').slice(0,7).split('-').reverse().join('/'):String(ri.ultimo)):(e?.dados_origem?.ultimo_pag||null)),cadastro:r?txt(gb(r,'cad')):null,equipe:e?.dados_origem?.equipe||at?.equipe||'Privado',registro:(()=>{ const k=x=>[x.data,x.status,x.just,x.ret].join('|'), ks=new Set(h.map(k)); return [...h,...(e?.dados_origem?.registro||[]).filter(x=>!ks.has(k(x)))].sort((a,b)=>String(b.data||'').localeCompare(String(a.data||''))); })()}};
-    if(atuado(e)){ Object.assign(o,{status:e.status,status_origem:e.status_origem}); }
+    if(e&&(e.status_atuacao||e.estagio||e.observacao)){ Object.assign(o,{status:e.status,status_origem:e.status_origem}); }
     else if(at){ Object.assign(o,{status_atuacao:at.just,estagio:at.status,observacao:at.ret,prazo_retorno:at.prev,plano_acao:at.prox,data_acao:at.data});
-      o.status=autoStatus({...o,status:'Não iniciado'}); o.status_origem='planilha'; }
+      if(e&&['Pagamento identificado','Em aprovação','Recuperado','Finalizado'].includes(e.status)){ o.status=e.status; o.status_origem=e.status_origem; } else { o.status=autoStatus({...o,status:'Não iniciado'}); o.status_origem='planilha'; } }
     else { o.status='Não iniciado'; o.status_origem='base'; }
     return o; });
   const naoVieram=Object.values(exist).filter(a=>!mats.includes(a.matricula));
