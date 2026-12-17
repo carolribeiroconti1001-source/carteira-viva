@@ -5156,10 +5156,13 @@ async function upCobrancaJust(wb,file,AID=2,NOMEA='Ação de Cobrança'){
   const reg=new Map(), regInfo=new Map(); const rn=sn;
   { const R=ler(rn,['numligacao','matricula','ligacao']); if(!R) throw new Error(`Na aba ${sn} não encontrei a coluna NUM_LIGACAO.`); { const c=k=>colIdx(R.head,k);
     const ir={da:c(['dataacao']),m:c(['numligacao','matricula','ligacao']),cli:c(['nomcliente','cliente','nomedocliente','razaosocial']),cat:c(['categoria']),qtd:c(['qtdcontasvencidas']),sal:c(['saldovencidototal','saldovencido','saldovencidors','valor','debito','saldo']),ag:c(['agingdebito','aging']),fx:c(['classificaging']),
-      sup:c(['supatual','superintendencia']),cur:c(['curva']),dc:c(['datacobranca']),dv:c(['datavenc']),up:c(['ultimomespagclassif']),eq:c(['equipe']),ju:c(['justificativa']),st:c(['status']),ret:c(['retornodocliente']),pr:c(['previsaodepagamento']),px:c(['proximaacao']),ex:c(['executivo'])};
+      sup:c(['supatual','superintendencia']),cur:c(['curva']),dc:c(['datacobranca']),dv:c(['datavenc']),up:c(['ultimomespagclassif']),eq:c(['equipe']),ju:c(['justificativa']),st:c(['status']),ret:c(['retornodocliente','obs','observacao','observacoes','retorno']),pr:c(['previsaodepagamento']),px:c(['proximaacao']),ex:c(['executivo']),res:c(['resultadodaatuacao','resultadoatuacao','resultado'])};
     const g=(r,k)=>ir[k]>=0?r[ir[k]]:null;
     R.rows.forEach(r=>{ const m=toMat(g(r,'m')); if(!m) return;
       const x={data:toISO(g(r,'dc'))||toISO(g(r,'da')),just:txt(g(r,'ju')),status:txt(g(r,'st')),ret:txt(g(r,'ret')),prev:toISO(g(r,'pr')),prox:txt(g(r,'px')),exec:txt(g(r,'ex')),equipe:txt(g(r,'eq'))};
+      { const rv=g(r,'res'), rs=rv==null||rv==='#N/A'?'':String(rv).trim(); if(rs){ const n=norm(rs);
+        const st=/realizad|^pago|quitad/.test(n)?'Pago':/previs|promessa/.test(n)?'Promessa de pagamento':/parcel|acordo|negocia/.test(n)?'Acordo/parcelamento':/escalon/.test(n)?'Escalonado':/justific/.test(n)?'Justificado':'Sem retorno';
+        x.just=x.just||rs; x.status=x.status||st; } }
       if(x.status||x.just||x.ret) (reg.get(m)||reg.set(m,[]).get(m)).push(x);
       const ant=regInfo.get(m), dt=x.data||''; if(!ant||dt>=ant._dt) regInfo.set(m,{_dt:dt,cliente:txt(g(r,'cli')),categoria:txt(g(r,'cat')),saldo:toNum(g(r,'sal')),aging:toNum(g(r,'ag')),qtd:toNum(g(r,'qtd')),faixa:txt(g(r,'fx')),sup:txt(g(r,'sup')),curva:txt(g(r,'cur')),venc:toISO(g(r,'dv')),ultimo:g(r,'up')}); });
     reg.forEach(l=>l.sort((a,b)=>String(b.data||'').localeCompare(String(a.data||'')))); } }
