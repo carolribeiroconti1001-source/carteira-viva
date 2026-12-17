@@ -4744,8 +4744,9 @@ function colIdx(head,aliases){
 function toISO(v){
   if(v==null||v==='') return null;
   if(typeof v==='number'){ const d=XLSX.SSF.parse_date_code(v); return d?`${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`:null; }
-  const s=String(v).trim(); let m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); if(m) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
-  m=s.match(/^(\d{4})-(\d{2})-(\d{2})/); return m?m[0]:null;
+  const s=String(v).trim(), ok=(y,mo,d)=>{ if(!(mo>=1&&mo<=12&&d>=1&&d<=31)) return null; const t=new Date(Date.UTC(y,mo-1,d)); return t.getUTCMonth()===mo-1?`${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`:null; };
+  let m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2}|\d{4})(?!\d)/); if(m){ let d=+m[1], mo=+m[2], y=+m[3]; if(y<100) y+=2000; if(mo>12&&d<=12){ const x=d; d=mo; mo=x; } return ok(y,mo,d); }
+  m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); return m?ok(+m[1],+m[2],+m[3]):null;
 }
 const toNum = v => v==null||v===''?null:(typeof v==='number'?v:parseBR(v));
 const toMat = v => { const n=parseInt(String(v??'').replace(/\D/g,''),10); return n>0?n:null; };
